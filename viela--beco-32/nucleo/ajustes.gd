@@ -5,7 +5,7 @@ signal mudou(chave: String)
 
 const ARQUIVO := "user://ajustes.cfg"
 const PADRAO := {
-	"nome": "", "ultimo_ip": "", "porta": 24532,
+	"nome": "", "ultimo_ip": "", "porta": 24532, "multiplataforma": false,
 	"sensibilidade": 1.0, "sens_toque": 1.0, "inverter_y": false, "campo_visao": 75.0, "assistencia": true,
 	"vol_geral": 0.9, "vol_musica": 0.7, "vol_efeitos": 1.0, "vol_ambiente": 0.7,
 	"ps1_linhas": 240, "ps1_tremor": 1.0, "ps1_afim": 0.6, "ps1_cores": 31, "ps1_dither": 1.0, "ps1_neblina": 1.0,
@@ -17,7 +17,7 @@ const ACOES := {
 	"esquerda": ["Andar para a esquerda", KEY_A], "direita": ["Andar para a direita", KEY_D],
 	"pular": ["Pular", KEY_SPACE], "agachar": ["Agachar", KEY_CTRL], "correr": ["Correr", KEY_SHIFT],
 	"atirar": ["Atirar", -MOUSE_BUTTON_LEFT], "mirar": ["Mirar", -MOUSE_BUTTON_RIGHT], "recarregar": ["Recarregar", KEY_R],
-	"usar": ["Usar", KEY_E], "ordem": ["Refém: seguir ou esperar", KEY_F], "loja": ["Abrir a loja", KEY_B], "arma1": ["Faca", KEY_1], "arma2": ["Pistola", KEY_2], "arma3": ["Arma principal", KEY_3],
+	"usar": ["Usar", KEY_E], "ordem": ["Refém: seguir ou esperar", KEY_F], "loja": ["Abrir a loja", KEY_B], "placar": ["Ver o placar", KEY_TAB], "arma1": ["Faca", KEY_1], "arma2": ["Pistola", KEY_2], "arma3": ["Arma principal", KEY_3],
 }
 
 var _dados := PADRAO.duplicate(true)
@@ -34,6 +34,8 @@ func _enter_tree() -> void:
 			var v: Variant = cfg.get_value("jogo", c, PADRAO[c])
 			if typeof(v) == typeof(PADRAO[c]):
 				_dados[c] = v
+	if tem_arg("multi"):
+		_dados["multiplataforma"] = true
 	if _dados["nome"] == "":
 		_dados["nome"] = "Cria%03d" % randi_range(1, 999)
 	for a: String in ACOES:
