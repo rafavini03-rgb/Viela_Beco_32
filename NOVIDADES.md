@@ -1,8 +1,10 @@
-Chegou o modo Waves, para jogar sozinho.
+Chegou o modo Capture, para jogar sozinho.
 
-- Ondas cada vez mais difíceis, com seis tipos de inimigo e um chefe a cada 5.
-- Cinco armas novas: faca, submetralhadora, escopeta, fuzil e rifle com luneta.
-- Loja entre as ondas, com armas, munição, curativo, três coletes e três melhorias, só com dinheiro da partida.
-- Mapa completo: Rua de Cima, Campinho e Mirante, abertos com o dinheiro ganho.
-- Os inimigos enxergam menos no escuro. Quebre os postes a seu favor.
-- No treino, o mapa fica todo aberto e a loja liberada.
+- Ache os reféns, solte e leve até a extração, escondido ou lutando.
+- O refém segue você ou espera onde você mandar.
+- Os inimigos patrulham, veem, escutam, procuram e chamam os colegas.
+- Desligue a caixa de luz de um setor para passar no escuro. Alguém pode vir religar.
+- A faca elimina em silêncio quem não percebeu você.
+- Bônus por tempo, por refém ileso e por não dar o alarme. Cada resgate deixa o próximo mais difícil.
+
+**Correção:** no Treino e nas salas os portões voltaram a abrir, e em Waves a dica do portão voltou a aparecer.

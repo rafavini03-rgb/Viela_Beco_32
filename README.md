@@ -9,18 +9,19 @@ O projeto Godot fica em `viela--beco-32/`. Os geradores de arte e som ficam em `
 | Etapa | Situação |
 |---|---|
 | 1. Base | Publicada na 0.1.0, aguardando o retorno do Rafael |
-| 2. Waves | Pronta na 0.2.0, aguardando o retorno do Rafael |
-| 3. Capture | A fazer |
+| 2. Waves | Publicada na 0.2.0, aguardando o retorno do Rafael |
+| 3. Capture | Pronta na 0.3.0, aguardando o retorno do Rafael |
 | 4. Multiplayer | A fazer. Já existem: entrada por IP, recusa de versão diferente e queda do host |
 | 5. Acabamento | A fazer |
 
 ## Como testar
 
 - **Waves:** *Waves: sozinho contra as ondas*. A loja abre com B (ou o botão LOJA) entre as ondas, e a qualquer hora ao lado da vendinha. E abre portões. Enter chama a próxima onda. 1, 2, 3 ou a roda do mouse trocam de arma.
+- **Capture:** ache os reféns nos lugares indicados no alto da tela, solte com E e leve até o círculo verde do Largo. F manda esperar ou seguir. E nas caixas de luz apaga o setor. Ctrl agacha, e a faca elimina em silêncio quem não percebeu você.
 - **Treino:** *Treinar no mapa aberto* tem o mapa todo, dinheiro de sobra e a loja sempre aberta. O Zé Treino anda perto da entrada do beco.
 - **Dois aparelhos:** em um, *Abrir sala*. O IP aparece na tela e na pausa. No outro, digite o IP e a porta e escolha *Entrar*. O firewall do Windows pode pedir permissão no PC do host.
 - **Toque no PC:** rode com `-- --toque`.
-- **Testes automáticos:** `godot --headless --path viela--beco-32 -- --sem-ajustes --treino --roteiro=res://testes/solo.gd`. O roteiro `waves.gd` usa `--waves` no lugar de `--treino`, e com `--fixed-fps 60` antes do `--` termina em segundos. `equilibrio.gd` põe um jogador automático para medir a dificuldade (`--semente=N`). O roteiro `rede.gd` usa dois processos, um com `--host` e outro com `--entrar=127.0.0.1`. `ferramentas/rede_ruim.py` põe atraso e perda entre eles.
+- **Testes automáticos:** `godot --headless --path viela--beco-32 -- --sem-ajustes --treino --roteiro=res://testes/solo.gd`. Os roteiros `waves.gd` e `capture.gd` usam `--waves` e `--capture` no lugar de `--treino`, e com `--fixed-fps 60` antes do `--` terminam em segundos. `equilibrio.gd` põe um jogador automático para medir a dificuldade (`--semente=N`). O roteiro `rede.gd` usa dois processos, um com `--host` e outro com `--entrar=127.0.0.1`. `ferramentas/rede_ruim.py` põe atraso e perda entre eles.
 
 ## Onde fica cada coisa
 
@@ -29,8 +30,9 @@ O projeto Godot fica em `viela--beco-32/`. Os geradores de arte e som ficam em `
 | `armas/` | `DadosArma` e um `.tres` por arma. Para equilibrar, edite o `.tres` no Inspetor |
 | `jogador/` | `jogador.gd` é a simulação em ticks. `visao.gd` e `boneco.gd` são só aparência. `controle.gd` junta teclado, mouse e toque |
 | `loja/` | Coletes, melhorias e `catalogo.gd`, a lista do que existe para comprar. Itens novos entram no fim da lista |
-| `bots/` | Um `.tres` por inimigo, e `cerebro.gd`, que decide os comandos deles |
+| `bots/` | Um `.tres` por inimigo, e os cérebros: `cerebro.gd` (luta), `cerebro_vigia.gd` (patrulha, suspeita, busca e combate) e `cerebro_refem.gd` |
 | `ondas/` | `waves.tres`: ritmo, dificuldade, mistura de inimigos e recompensas |
+| `resgate/` | `capture.tres`: inimigos, alcance da visão e de cada barulho, bônus |
 | `partida/` | `partida.gd`: host, previsão, fotos do estado, tiros e dano |
 | `modos/` | Regras de cada modo, herdando de `Modo`. Rodam só no host |
 | `mapas/` | `mapa.gd` é a interface de qualquer mapa, `luz_vertices.gd` calcula a luz |
@@ -48,9 +50,12 @@ O projeto Godot fica em `viela--beco-32/`. Os geradores de arte e som ficam em `
 - **Simulação sem efeitos:** `Jogador.simular()` não lê teclado nem toca som, porque é repetida nas correções.
 - **Bots são jogadores:** têm o mesmo corpo e as mesmas armas e recebem `Comando` de `Cerebro`, só no host. Por isso já aparecem pela rede.
 - **Navegação pré-calculada:** `mapas/beco/navegacao.res` é feita com os portões fechados, e cada portão aberto liga os dois lados. Se mudar o mapa, rode `testes/gerar_navegacao.gd`.
+- **Testes no pacote exportado:** o workflow roda os roteiros em um pacote exportado. Na 0.2.0, uma lista com valor inicial `[]` sumia só na exportação, e os testes no projeto não viam.
+- **Energia por setor:** cada lâmpada tem um setor no nome, e a caixa do setor apaga todas de uma vez. A visão dos inimigos usa a mesma luz que aparece na tela.
+- **Humor dos bots:** um byte do estado diz se ele patrulha, suspeita, busca ou combate, e o que o refém faz. É o que a tela mostra, também para clientes.
 - **Colete não protege a cabeça,** e absorve parte do dano até acabar.
 - **Jogadores não se empurram,** para a previsão não errar.
-- **Mapas por nome:** o modelo traz `Pedaco_*`, `Lampada_*`, `Nasce_*`, `Bot_*`, `Portao_*`, `Loja_*` e colisores com o nome do piso. As regras estão no topo de `ferramentas/gerar_mapa.py`.
+- **Mapas por nome:** o modelo traz `Pedaco_*`, `Lampada_*`, `Nasce_*`, `Bot_*`, `Portao_*`, `Loja_*`, `Caixa_*`, `Refem_*`, `Ronda_*`, `Extracao_*` e colisores com o nome do piso. As regras estão no topo de `ferramentas/gerar_mapa.py`.
 - **Pacote Android:** `br.com.addes.vielabeco32`. Não pode mudar depois de publicado.
 
 ## Publicar
@@ -59,5 +64,5 @@ Suba `config/version` em `viela--beco-32/project.godot`, atualize `NOVIDADES.md`
 
 ## Próximos passos
 
-1. Ouvir o retorno sobre as etapas 1 e 2: movimento, armas, dificuldade das ondas, legibilidade no escuro e FPS em um celular real com 8 inimigos.
-2. Etapa 3: Capture.
+1. Ouvir o retorno sobre as etapas 1 a 3: movimento, armas, dificuldade de Waves e Capture, legibilidade no escuro e FPS em um celular real.
+2. Etapa 4: Player vs Bots, Player vs Player, salas e Multiplataforma.
