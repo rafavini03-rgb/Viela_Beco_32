@@ -10,8 +10,8 @@ O projeto Godot fica em `viela--beco-32/`. Os geradores de arte e som ficam em `
 |---|---|
 | 1. Base | Publicada na 0.1.0, aguardando o retorno do Rafael |
 | 2. Waves | Publicada na 0.2.0, aguardando o retorno do Rafael |
-| 3. Capture | Pronta na 0.3.0, aguardando o retorno do Rafael |
-| 4. Multiplayer | A fazer. Já existem: entrada por IP, recusa de versão diferente e queda do host |
+| 3. Capture | Publicada na 0.3.0, aguardando o retorno do Rafael |
+| 4. Multiplayer | Pronta na 0.4.0, aguardando o retorno do Rafael |
 | 5. Acabamento | A fazer |
 
 ## Como testar
@@ -19,9 +19,9 @@ O projeto Godot fica em `viela--beco-32/`. Os geradores de arte e som ficam em `
 - **Waves:** *Waves: sozinho contra as ondas*. A loja abre com B (ou o botão LOJA) entre as ondas, e a qualquer hora ao lado da vendinha. E abre portões. Enter chama a próxima onda. 1, 2, 3 ou a roda do mouse trocam de arma.
 - **Capture:** ache os reféns nos lugares indicados no alto da tela, solte com E e leve até o círculo verde do Largo. F manda esperar ou seguir. E nas caixas de luz apaga o setor. Ctrl agacha, e a faca elimina em silêncio quem não percebeu você.
 - **Treino:** *Treinar no mapa aberto* tem o mapa todo, dinheiro de sobra e a loja sempre aberta. O Zé Treino anda perto da entrada do beco.
-- **Dois aparelhos:** em um, *Abrir sala*. O IP aparece na tela e na pausa. No outro, digite o IP e a porta e escolha *Entrar*. O firewall do Windows pode pedir permissão no PC do host.
+- **Com amigos:** *Jogar com amigos*. Em um aparelho, *Abrir sala*: o host escolhe modo, meta, tempo e dificuldade e começa. Nos outros, a sala aparece na lista, ou entre pelo IP. Windows com Android pede *Multiplataforma* ligada nos dois lados. Tab ou PLACAR mostra a tabela. O firewall do Windows pode pedir permissão no PC do host.
 - **Toque no PC:** rode com `-- --toque`.
-- **Testes automáticos:** `godot --headless --path viela--beco-32 -- --sem-ajustes --treino --roteiro=res://testes/solo.gd`. Os roteiros `waves.gd` e `capture.gd` usam `--waves` e `--capture` no lugar de `--treino`, e com `--fixed-fps 60` antes do `--` terminam em segundos. `equilibrio.gd` põe um jogador automático para medir a dificuldade (`--semente=N`). O roteiro `rede.gd` usa dois processos, um com `--host` e outro com `--entrar=127.0.0.1`. `ferramentas/rede_ruim.py` põe atraso e perda entre eles.
+- **Testes automáticos:** `godot --headless --path viela--beco-32 -- --sem-ajustes --treino --roteiro=res://testes/solo.gd`. Os roteiros `waves.gd` e `capture.gd` usam `--waves` e `--capture` no lugar de `--treino`, e com `--fixed-fps 60` antes do `--` terminam em segundos. `equilibrio.gd` põe um jogador automático para medir a dificuldade (`--semente=N`). O roteiro `rede.gd` usa dois processos, um com `--host --modo=livre` e outro com `--entrar=127.0.0.1`. `salas.gd` usa três, com `--papel=host`, `a` e `b`. `ferramentas/rede_ruim.py` põe atraso e perda entre eles.
 
 ## Onde fica cada coisa
 
@@ -33,10 +33,11 @@ O projeto Godot fica em `viela--beco-32/`. Os geradores de arte e som ficam em `
 | `bots/` | Um `.tres` por inimigo, e os cérebros: `cerebro.gd` (luta), `cerebro_vigia.gd` (patrulha, suspeita, busca e combate) e `cerebro_refem.gd` |
 | `ondas/` | `waves.tres`: ritmo, dificuldade, mistura de inimigos e recompensas |
 | `resgate/` | `capture.tres`: inimigos, alcance da visão e de cada barulho, bônus |
+| `disputa/` | `disputa.tres`: dinheiro, tempos e dificuldade de Player vs Player e Player vs Bots |
 | `partida/` | `partida.gd`: host, previsão, fotos do estado, tiros e dano |
 | `modos/` | Regras de cada modo, herdando de `Modo`. Rodam só no host |
 | `mapas/` | `mapa.gd` é a interface de qualquer mapa, `luz_vertices.gd` calcula a luz |
-| `rede/` | `rede.gd` é a sessão. `Transporte` isola a conexão, e hoje só existe `TransporteENet` |
+| `rede/` | `rede.gd` é a sessão e a sala, `busca.gd` acha salas na rede local. `Transporte` isola a conexão, e hoje só existe `TransporteENet` |
 | `visual/` | Shaders e materiais de PS1 |
 | `interface/` | Menu, opções, informações na tela e toque |
 | `testes/` | Roteiros automáticos, fora das versões publicadas |
@@ -51,6 +52,10 @@ O projeto Godot fica em `viela--beco-32/`. Os geradores de arte e som ficam em `
 - **Bots são jogadores:** têm o mesmo corpo e as mesmas armas e recebem `Comando` de `Cerebro`, só no host. Por isso já aparecem pela rede.
 - **Navegação pré-calculada:** `mapas/beco/navegacao.res` é feita com os portões fechados, e cada portão aberto liga os dois lados. Se mudar o mapa, rode `testes/gerar_navegacao.gd`.
 - **Testes no pacote exportado:** o workflow roda os roteiros em um pacote exportado. Na 0.2.0, uma lista com valor inicial `[]` sumia só na exportação, e os testes no projeto não viam.
+- **Sala:** `Rede.sala` é o que todos sabem: regras, jogadores e se há partida. O host muda e reenvia tudo. A partida nasce e morre dentro da sala, sem reconectar.
+- **PvP igual para todos:** mesmo dinheiro, loja só nos segundos depois de nascer e em qualquer lugar, e a arma comprada se perde ao cair. Nomes de inimigos não aparecem.
+- **Busca de salas:** quem procura pergunta por broadcast na porta 24533 e o host responde direto. Só o host precisa de permissão no firewall.
+- **Dados de regra em `static var`, não `const`:** o GDScript copia os números de um `const` ao compilar.
 - **Energia por setor:** cada lâmpada tem um setor no nome, e a caixa do setor apaga todas de uma vez. A visão dos inimigos usa a mesma luz que aparece na tela.
 - **Humor dos bots:** um byte do estado diz se ele patrulha, suspeita, busca ou combate, e o que o refém faz. É o que a tela mostra, também para clientes.
 - **Colete não protege a cabeça,** e absorve parte do dano até acabar.
@@ -64,5 +69,6 @@ Suba `config/version` em `viela--beco-32/project.godot`, atualize `NOVIDADES.md`
 
 ## Próximos passos
 
-1. Ouvir o retorno sobre as etapas 1 a 3: movimento, armas, dificuldade de Waves e Capture, legibilidade no escuro e FPS em um celular real.
-2. Etapa 4: Player vs Bots, Player vs Player, salas e Multiplataforma.
+1. Ouvir o retorno sobre as etapas 1 a 4: movimento, armas, dificuldade, legibilidade no escuro, uma partida pelo Radmin VPN e FPS em um celular real.
+2. Etapa 5: sons finais, menus, desempenho e equilíbrio.
+3. Depois: mapa inspirado na rua do Rafael e online entre amigos, como outra classe de `Transporte`.
