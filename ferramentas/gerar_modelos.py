@@ -63,5 +63,81 @@ def boneco():
     exportar("modelos/boneco.glb")
 
 
+
+def maos(esq, dirz=0.0):
+    """Mao direita no punho e esquerda no ponto dado (x, y, z)."""
+    m = Malha()
+    c = lambda mat, *a, **k: m.caixa(mat, *a, celula=.5, uv=(0, 0, .5, .5), **k)
+    c("liso", -.026, .026, -.07, .012, -.02 + dirz, .05 + dirz, tinta=PELE)
+    c("liso", -.03, .03, -.1, -.045, .035 + dirz, .075 + dirz, tinta=PELE)
+    c("camisa", -.04, .04, -.145, -.05, .075 + dirz, .4 + dirz, tinta=(.32, .42, .72))
+    m.objeto("MaoDireita")
+    m = Malha()
+    c = lambda mat, *a, **k: m.caixa(mat, *a, celula=.5, uv=(0, 0, .5, .5), **k)
+    x, y, z = esq
+    c("liso", x - .035, x + .03, y - .05, y, z - .045, z + .04, tinta=PELE)
+    c("camisa", x - .1, x - .015, y - .13, y - .035, z + .03, z + .4, tinta=(.32, .42, .72))
+    m.objeto("MaoEsquerda")
+
+
+def longa(nome, corpo, ferrolho, carregador, esq, cano, arma_y=0):
+    limpar()
+    for peca, itens in (("Corpo", corpo), ("Ferrolho", ferrolho), ("Carregador", carregador)):
+        m = Malha()
+        for mat, tinta, cx in itens:
+            m.caixa(mat, *cx, tinta=tinta, celula=.5, uv=(0, 0, .5, .5))
+        m.objeto(peca)
+    maos(esq)
+    ponto("Cano", cano)
+    exportar(f"modelos/{nome}.glb")
+
+
+MAD, CLARO, MIRA = (.8, .62, .5), (.62, .63, .68), (1, .55, .2)
+CABO = ("madeira", (.6, .5, .45), (-.016, .016, -.08, .03, -.012, .034))
+
+
+def submetralhadora():
+    longa("submetralhadora", [CABO, ("metal", ESCURO, (-.022, .022, .025, .085, -.2, .06)), ("metal", CINZA, (-.01, .01, .045, .065, -.3, -.2)),
+        ("metal", ESCURO, (-.006, .006, .05, .062, .06, .24)), ("metal", ESCURO, (-.012, .012, -.03, .07, .23, .25)),
+        ("metal", MIRA, (-.003, .003, .085, .1, -.19, -.182)), ("metal", ESCURO, (-.012, -.005, .085, .1, .03, .038)), ("metal", ESCURO, (.005, .012, .085, .1, .03, .038))],
+        [("metal", CLARO, (.022, .034, .06, .072, -.09, -.06))],
+        [("metal", CINZA, (-.012, .012, -.12, .03, -.115, -.08))], (0, .025, -.16), (0, .055, -.32))
+
+
+def escopeta():
+    longa("escopeta", [CABO, ("metal", ESCURO, (-.022, .022, .02, .085, -.12, .06)), ("metal", CINZA, (-.013, .013, .055, .08, -.52, -.12)),
+        ("metal", ESCURO, (-.011, .011, .03, .052, -.46, -.12)), ("madeira", MAD, (-.02, .02, -.03, .07, .06, .3)), ("metal", MIRA, (-.004, .004, .08, .092, -.51, -.5))],
+        [("madeira", MAD, (-.024, .024, .02, .058, -.36, -.22))],
+        [("liso", (.8, .2, .16), (-.01, .01, .012, .03, -.07, -.02))], (0, .02, -.29), (0, .067, -.54))
+
+
+def fuzil():
+    longa("fuzil", [CABO, ("metal", ESCURO, (-.022, .022, .02, .085, -.18, .07)), ("madeira", MAD, (-.022, .022, .03, .078, -.38, -.18)),
+        ("metal", CINZA, (-.009, .009, .048, .066, -.56, -.38)), ("metal", ESCURO, (-.013, .013, .044, .07, -.6, -.55)), ("madeira", MAD, (-.017, .017, -.03, .065, .07, .3)),
+        ("metal", ESCURO, (-.004, .004, .066, .105, -.5, -.49)), ("metal", MIRA, (-.003, .003, .1, .108, -.5, -.49)),
+        ("metal", ESCURO, (-.013, -.005, .085, .106, .0, .012)), ("metal", ESCURO, (.005, .013, .085, .106, .0, .012))],
+        [("metal", CLARO, (.022, .036, .06, .072, -.06, -.035))],
+        [("metal", CINZA, (-.013, .013, -.09, .025, -.125, -.07)), ("metal", CINZA, (-.013, .013, -.13, -.08, -.15, -.095))], (0, .03, -.29), (0, .057, -.62))
+
+
+def rifle():
+    longa("rifle", [CABO, ("madeira", MAD, (-.02, .02, .0, .05, -.34, .08)), ("metal", ESCURO, (-.016, .016, .045, .078, -.2, .07)), ("metal", CINZA, (-.009, .009, .05, .068, -.72, -.2)),
+        ("madeira", MAD, (-.02, .02, -.05, .05, .08, .34)), ("metal", ESCURO, (-.016, .016, .095, .127, -.12, .06)), ("metal", ESCURO, (-.021, .021, .09, .132, -.17, -.12)),
+        ("liso", (.4, .6, .9), (-.017, .017, .094, .128, -.172, -.17)), ("metal", ESCURO, (-.006, .006, .075, .098, -.08, -.06)), ("metal", ESCURO, (-.006, .006, .075, .098, .02, .04))],
+        [("metal", CLARO, (.014, .05, .055, .067, .03, .043))],
+        [("metal", CINZA, (-.011, .011, -.03, .01, -.11, -.05))], (0, .0, -.27), (0, .059, -.74))
+
+
+def faca():
+    longa("faca", [("madeira", (.5, .4, .36), (-.013, .013, -.02, .02, -.04, .08)), ("metal", ESCURO, (-.018, .018, -.028, .03, -.052, -.04))],
+        [("metal", (1.0, 1.0, 1.05), (-.003, .003, -.016, .022, -.25, -.052)), ("metal", (1.2, 1.2, 1.25), (-.002, .002, -.02, -.016, -.23, -.052))],
+        [("metal", ESCURO, (-.002, .002, -.002, .002, .0, .004))], (-.22, -.12, .1), (0, 0, -.25))
+
+
 pistola()
+submetralhadora()
+escopeta()
+fuzil()
+rifle()
+faca()
 boneco()

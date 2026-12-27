@@ -81,6 +81,50 @@ for _ in range(26):
     cacos.append((R.exponential(0.13), np.sin(2 * np.pi * f * t(0.09)) * env(int(SR * 0.09), R.uniform(0.008, 0.03)) * R.uniform(0.15, 0.6)))
 salvar("lampada_quebra", somar(0.9, cacos), 0.75)
 
+
+def tiro(nome, d, estalo_q, grave, grave_q, cauda_q, brilho, forca=1.8):
+    n = int(SR * d)
+    e = filtro(ruido(d), 100, brilho) * env(n, estalo_q)
+    c = np.sin(2 * np.pi * np.cumsum(grave + grave * 2.6 * np.exp(-t(d) / 0.03)) / SR) * env(n, grave_q)
+    q = filtro(ruido(d), 140, 1700) * env(n, cauda_q)
+    s = np.tanh((e * 1.5 + c * 1.4 + q * 0.8) * forca)
+    eco = filtro(s, 180, 1300)
+    salvar(nome, somar(d, [(0, s), (0.08, eco * 0.3), (0.16, eco * 0.18), (0.27, eco * 0.1)]))
+
+
+tiro("submetralhadora_tiro", 0.45, 0.014, 80, 0.045, 0.09, 8000)
+tiro("escopeta_tiro", 1.1, 0.045, 42, 0.16, 0.26, 5000, 2.4)
+tiro("fuzil_tiro", 0.8, 0.022, 55, 0.09, 0.2, 9000, 2.2)
+tiro("rifle_tiro", 1.4, 0.03, 40, 0.15, 0.42, 10000, 2.6)
+x2 = ruido(0.28)
+salvar("faca_golpe", filtro(x2, 700, 3000) * np.sin(np.pi * t(0.28) / 0.28) ** 3, 0.5)
+salvar("longa_recarga", somar(2.2, [(0.1, clique(1100, 0.02, 0.1)), (0.2, clique(500, 0.04, 0.15)), (1.05, clique(620, 0.04, 0.15)), (1.1, clique(1500)),
+                                    (1.7, clique(1700, 0.02, 0.1)), (1.86, clique(1000, 0.03, 0.12))]), 0.6)
+salvar("troca", somar(0.3, [(0, filtro(ruido(0.12), 300, 1500) * env(int(SR * 0.12), 0.04)), (0.13, clique(1500))]), 0.4)
+nota0 = lambda f, d, q: (np.sin(2 * np.pi * f * t(d)) + 0.3 * np.sin(4 * np.pi * f * t(d))) * env(int(SR * d), q)
+salvar("compra", somar(0.5, [(0, nota0(1320, 0.3, 0.08)), (0.09, nota0(1760, 0.4, 0.12)), (0, clique(3000) * 0.4)]), 0.5)
+salvar("negado", somar(0.35, [(0, np.sign(nota0(170, 0.12, 0.3))), (0.16, np.sign(nota0(130, 0.16, 0.3)))]), 0.3)
+fogos = []
+for i in range(5):  # rojao distante: anuncia a onda
+    fogos.append((0.12 + i * 0.17 + R.uniform(0, 0.05), filtro(ruido(0.5), 80, 1400) * env(int(SR * 0.5), 0.07)))
+salvar("onda_comeca", somar(1.8, fogos), 0.7)
+salvar("onda_termina", somar(1.2, [(i * 0.13, nota0(f, 0.6, 0.18)) for i, f in enumerate((440, 554, 659, 880))]), 0.45)
+salvar("portao", somar(1.1, [(i * 0.05, clique(R.uniform(600, 1800), 0.03, 0.12) * R.uniform(0.4, 1)) for i in range(16)]), 0.6)
+
+
+def voz(d, f0, f1, formas, ar=0.12):
+    """Vogal sintetica: pulsos da garganta por dois filtros. Sem palavras."""
+    n = int(SR * d)
+    f = np.linspace(f0, f1, n) * (1 + 0.02 * np.sin(2 * np.pi * 6 * t(d)))
+    s = 2 * ((np.cumsum(f) / SR) % 1) - 1 + ruido(d) * ar
+    return sum(filtro(s, a * 0.8, a * 1.25) * g for a, g in formas) * np.sin(np.pi * np.linspace(0.02, 1, n) ** 0.5) ** 0.8
+
+
+A, E_, O_ = ((750, 1), (1250, 0.7), (2600, 0.25)), ((480, 1), (1850, 0.6), (2600, 0.3)), ((480, 1), (850, 0.8), (2500, 0.12))
+for i, (f, a, b) in enumerate(((150, E_, A), (125, O_, E_), (175, A, O_))):
+    salvar(f"voz_alerta_{i}", somar(0.5, [(0, voz(0.18, f, f * 1.25, a)), (0.17, voz(0.28, f * 1.35, f * 0.95, b))]), 0.6)
+    salvar(f"voz_morte_{i}", voz(0.55, f * 1.3, f * 0.6, A if i % 2 else O_, 0.4), 0.6)
+
 # Passos: tres variacoes por piso
 for i in range(3):
     n = int(SR * 0.2)

@@ -1,4 +1,4 @@
-"""Mapa Beco, trecho da etapa 1. Rua de baixo em y=0, rua de cima em y=3.
+"""Mapa Beco. Rua de baixo em y=0, rua de cima em y=3, campinho em y=6 e mirante em y=9.
 
 Convencao lida pelo mapa.gd:
   Pedaco_*            malha visivel, que recebe a luz dos postes nos vertices
@@ -6,6 +6,9 @@ Convencao lida pelo mapa.gd:
   <piso>_N-convcolonly  colisao; o piso escolhe o som do passo
   Lampada_<tipo>_N    lampada quebravel (tipos: poste, tubo, bulbo)
   Nasce_<A|B|T>_N     nascimento da equipe A, da B ou do boneco de treino
+  Bot_<zona>_N        nascimento de bot, usado quando a zona esta aberta
+  Portao_<zona>_<preco>_<largura em dm>_N   portao que abre uma zona
+  Loja_N              lugar onde a loja funciona a qualquer hora
 """
 import math, os, random, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -104,6 +107,8 @@ bloco("cimento", -9.2, 9, 2.5, 3, -24, -16, faces="C")
 escada(-1.25, 1.25, -2, -8, 0, 3)
 escada(7, 9, 1, -5, 0, 3)
 escada(-9.2, -8, 8, 2, 0, 3)
+escada(5.9, 7, 11.6, 8, 0, 3)   # laje leste, para ninguem ficar la sem ser alcancado
+M.caixa("concreto", 7, 7.02, 0, 3, 8, 11.6, faces="L"); M.caixa("concreto", 5.88, 5.9, 0, 3, 8, 11.6, faces="O")
 bloco("cimento", -9.2, -8, 2.5, 3, 0, 2, faces="C")
 
 # ---------------------------------------------------------------- casa 1, com interior: x -8..-1.25, z 0..8
@@ -211,7 +216,54 @@ bloco("reboco", 9, 12, 0, 9.4, -5, 1, CREME, "O")
 janela("O", 9, 5.6, -2, True)
 fachada("O", -24, -5, 9, 3, (VERDE, CREME, ROSA, AZUL))
 fachada("N", -9.2, 9, 20, 0, (AZUL, AMAR, CREME))
-fachada("S", -9.2, 9, -24, 3, (CREME, VERDE, LILAS))
+fachada("S", -9.2, -1.5, -24, 3, (CREME, VERDE, LILAS))
+fachada("S", 1.5, 7, -24, 3, (ROSA, AZUL))
+# ---------------------------------------------------------------- escadarias para o campinho
+bloco("tijolo", -9.2, -1.5, 3, 9.2, -30, -27, faces="LNOC")
+bloco("tijolo", 1.5, 7, 3, 9.2, -30, -27, faces="LNOC")
+M.quad("tijolo", (-1.5, 3, -24), (0, 0, -3), (0, 5.6, 0)); M.quad("tijolo", (1.5, 3, -27), (0, 0, 3), (0, 5.6, 0)); M.quad("tijolo", (7, 3, -24), (0, 0, -3), (0, 5.6, 0))
+bloco("reboco", 9, 12, 2, 11, -30, -24, LILAS, "OSC")
+escada(-1.5, 1.5, -24, -30, 3, 6)
+escada(7, 9, -24, -30, 3, 6)
+# ---------------------------------------------------------------- campinho: x -12..12, z -50..-30, y 6
+bloco("terra", -12, 12, 5.5, 6, -50, -30, faces="C", piso="terra")
+bloco("tijolo", -12, -9.2, 3, 12, -30, -27, faces="NC"); bloco("tijolo", 9, 12, 3, 12, -30, -27, faces="NC")
+janela("N", -10.6, 8, -30, True); janela("N", -5, 7.2, -30, True); janela("N", 4, 7.2, -30, False)
+fachada("L", -50, -30, -12, 6, (AMAR, LILAS, AZUL))
+fachada("O", -50, -30, 12, 6, (ROSA, CREME, VERDE))
+for s in (-1, 1):  # traves viradas para o meio
+    x = s * 10
+    for z in (-41.8, -38.2):
+        bloco("liso", x - .06, x + .06, 6, 8.1, z - .06, z + .06, (.95, .95, .95), piso="metal", celula=3)
+    M.caixa("liso", x - .06, x + .06, 8.0, 8.12, -41.8, -38.2, (.95, .95, .95), celula=2)
+M.caixa("liso", -.05, .05, 6.0, 6.012, -49, -31, (.8, .76, .7), "C"); 
+for a in range(12):  # circulo central
+    t0, t1 = a / 12 * 2 * math.pi, (a + 1) / 12 * 2 * math.pi
+    p = lambda t, r: (r * math.cos(t), 6.012, -40 - r * math.sin(t))
+    M.face("liso", [p(t0, 2.4), p(t0, 2.52), p(t1, 2.52), p(t1, 2.4)], [(0, 0), (.1, 0), (.1, .1), (0, .1)], (.8, .76, .7))
+for z in (-46.5, -33.5):  # arquibancadas, que servem de cobertura
+    for k in range(3):
+        bloco("concreto", -4 - k * .0, 4, 6 + k * .4, 6.4 + k * .4, z - .9 + k * .3 if z > -40 else z - .9, z + .9 if z > -40 else z + .9 - k * .3)
+bloco("reboco", -11.4, -8.2, 6, 8.6, -49.6, -47.2, AZUL, topo="telha")   # vestiario
+porta("S", -9.8, 6, -47.2, AZUL)
+bloco("tijolo", 8.4, 11.4, 6, 7.1, -47.4, -47.2); bloco("tijolo", -11.4, -8.6, 6, 7.1, -34.2, -34)
+# ---------------------------------------------------------------- mirante: x -9..9, z -66..-56, y 9
+escada(-7, -5, -50, -56, 6, 9)
+escada(5, 7, -50, -56, 6, 9)
+bloco("tijolo", -5, 5, 6, 9, -56, -50, faces="SLO")
+M.quad("cimento", (-5, 9, -50), (10, 0, 0), (0, 0, -6))
+bloco("tijolo", -12, -7, 6, 13, -56, -50, faces="SLNC"); bloco("tijolo", 7, 12, 6, 13, -56, -50, faces="SONC")
+painel("grafite", "S", 0, 6.4, -50, 4.4, 2.2)
+bloco("cimento", -9, 9, 8.5, 9, -66, -56, faces="C")
+bloco("tijolo", -5, -1.2, 9, 9.9, -50.2, -50); bloco("tijolo", 1.2, 5, 9, 9.9, -50.2, -50)
+for x0, x1 in ((-5.15, -5), (5, 5.15)):
+    bloco("tijolo", x0, x1, 9, 9.7, -55, -50)
+fachada("L", -66, -56, -9, 9, (CREME, VERDE)); fachada("O", -66, -56, 9, 9, (AZUL, AMAR))
+bloco("concreto", -9, 9, 9, 10.0, -66.3, -66)
+colisao("concreto", -9, 9, 10, 16, -66.3, -66)
+bloco("madeira", -2.6, 2.6, 9, 12, -63.4, -61, AMAR, topo="telha"); painel("placa_beco", "S", 0, 11.1, -61, 1.6, .8)  # quiosque
+painel("prateleira", "S", -1.2, 9.4, -61, 1.6, 1.6); painel("prateleira", "S", 1.2, 9.4, -61, 1.6, 1.6)
+bloco("madeira", -5.8, -4, 9, 9.5, -59.3, -58.8, piso="madeira"); bloco("madeira", 4, 5.8, 9, 9.5, -59.3, -58.8, piso="madeira")
 
 # ---------------------------------------------------------------- vendinha da Neide
 bloco("madeira", -8.2, -7.9, 0, 1.05, 11.4, 15.6, (.9, .75, .6), piso="madeira")
@@ -242,7 +294,7 @@ colisao("madeira", -8.82, -7.88, 0, .69, 10.4, 10.8)
 def caixote(x, z, y, s=1.0):
     bloco("madeira", x - s / 2, x + s / 2, y, y + s, z - s / 2, z + s / 2, faces="NSLOC", piso="madeira", uv=(0, 0, .5, .5))
 caixote(3.1, 8.55, 0); caixote(4.15, 8.55, 0); caixote(4.15, 8.55, 1.0)
-caixote(1.8, 14.0, 0, 1.1); caixote(-2.2, 17.0, 0); caixote(5.8, 12.3, 0, 1.1); caixote(5.8, 12.3, 1.1, .8)
+caixote(1.8, 14.0, 0, 1.1); caixote(-2.2, 17.0, 0); caixote(4.4, 14.2, 0, 1.1); caixote(4.4, 14.2, 1.1, .8)
 caixote(-4.6, -19.2, 3, 1.1); caixote(4.8, -20.5, 3, 1.1); caixote(4.0, -21.3, 3)
 bloco("tijolo", -1.6, 1.6, 3, 4.1, -19.1, -18.9)
 # botijoes, tambor e pneus
@@ -259,6 +311,10 @@ p2 = poste(-3.2, 18.6, 0, .4, -.9)
 p3 = poste(-1.05, -8.6, 3, .8, 0)
 p4 = poste(2.4, -18.4, 3, -.8, -.7)
 p5 = poste(8.75, -10.5, 3, -.8, 0)
+p6 = poste(-11.6, -44, 6, .9, 0)
+p7 = poste(11.6, -36, 6, -.9, 0)
+p8 = poste(-3.6, -30.6, 6, 0, -.9)
+p9 = poste(3.8, -58, 9, -.9, 0)
 def braco(x, y, z, dx):
     M.caixa("metal", min(x, x + dx), max(x, x + dx), y, y + .05, z - .025, z + .025, celula=9)
     M.cilindro("metal", x + dx, z, y - .1, y + .04, .17, (.7, .7, .7), 6, .06)
@@ -266,7 +322,11 @@ def braco(x, y, z, dx):
 braco(1.25, 2.75, 4.0, -.6)
 braco(9, 3.3, 4.6, -.7)
 lampada("tubo", 4.2, 2.7, 1.1, 0)
-for a, b in ((p2, p1), (p1, p3), (p3, p4), (p4, p5), (p1, (9, 6, 10)), (p2, (-9.2, 5.4, 17)), (p4, (-9.2, 8, -20)), (p3, (1.25, 6.1, -5)), (p1, (-1.35, 5.6, 7.9))):
+lampada("tubo", -9.8, 8.4, -47.1, 0)
+lampada("tubo", 0, 11.9, -60.85, 0)
+braco(9, 7.4, -27, -.7)
+caixote(-6.5, -36.5, 6, 1.1); caixote(6.4, -44, 6, 1.1); caixote(7.4, -43.6, 6); caixote(-3, -57.5, 9, 1.1)
+for a, b in ((p8, p4), (p8, p6), (p8, p7), (p6, (-5, 9.2, -50)), (p7, p9), (p2, p1), (p1, p3), (p3, p4), (p4, p5), (p1, (9, 6, 10)), (p2, (-9.2, 5.4, 17)), (p4, (-9.2, 8, -20)), (p3, (1.25, 6.1, -5)), (p1, (-1.35, 5.6, 7.9))):
     for k in range(2):
         M.fio("liso", (a[0], a[1] - k * .22, a[2]), (b[0], b[1] - k * .22, b[2]), .5 + k * .15)
 
@@ -303,7 +363,7 @@ pedacos = {}
 for f in M.faces:
     n = len(f[1])
     cx, cz = sum(p[0] for p in f[1]) / n, sum(p[2] for p in f[1]) / n
-    pedacos.setdefault((math.floor((cx + 12) / 8), math.floor((cz + 27) / 10)), Malha()).faces.append(f)
+    pedacos.setdefault((math.floor((cx + 12) / 8), math.floor((cz + 67) / 10)), Malha()).faces.append(f)
 for (i, j), m in sorted(pedacos.items()):
     m.objeto(f"Pedaco_{i}_{j}")
 
@@ -314,8 +374,8 @@ def monte(x, z, h, w):
     F.caixa("fachada", x - w / 2, x + w / 2, h - 7, h, z - w / 2, z + w / 2, c, "NSLOC", celula=99, uv=(0, 0, w / 8, 7 / 8))
 for i in range(110):
     ang = random.uniform(math.radians(200), math.radians(340))  # norte: o morro sobe atras do mapa
-    d = random.uniform(24, 62)
-    monte(math.cos(ang) * d, -10 + math.sin(ang) * d * .95, 7 + (d - 20) * .42 + random.uniform(-1, 2), random.uniform(4, 7))
+    d = random.uniform(36, 78)
+    monte(math.cos(ang) * d, -42 + math.sin(ang) * d * .95, 10 + (d - 32) * .42 + random.uniform(-1, 2), random.uniform(4, 7))
 for i in range(34):
     ang = random.uniform(math.radians(-10), math.radians(190))
     d = random.uniform(30, 48)
@@ -328,5 +388,15 @@ for i, (x, z, g) in enumerate(((0, 18, 0), (5, 17, 20), (-1.5, 13.5, 0), (7, 10,
 for i, (x, z, g) in enumerate(((0, -22, 180), (-6, -21, 200), (6.5, -18, 180), (-3, -17.6, 180))):
     ponto(f"Nasce_B_{i}", (x, 3.05, z), g)
 ponto("Nasce_T_0", (0, .05, 9.6), 180)
+for zona, lista in enumerate((((8, 0, 19), (-8, 0, 19), (-6.5, 0, -.5), (8, 0, 2.5), (-6, 3, -7.5)),
+                              ((-8, 3, -23), (8, 3, -23), (0, 3, -15), (4, 3, -11), (-8, 3, -17)),
+                              ((-11, 6, -45.5), (11, 6, -49), (-11, 6, -31), (11, 6, -31), (0, 6, -49)),
+                              ((-8, 9, -65), (8, 9, -65), (0, 9, -65)))):
+    for i, p in enumerate(lista):
+        ponto(f"Bot_{zona}_{i}", (p[0], p[1] + .05, p[2]))
+ponto("Portao_1_750_25_0", (0, 3, -9.7)); ponto("Portao_1_750_20_1", (8, 3, -5.6))
+ponto("Portao_2_1250_30_2", (0, 3, -23.7)); ponto("Portao_2_1250_20_3", (8, 3, -23.7))
+ponto("Portao_3_2000_20_4", (-6, 6, -49.7)); ponto("Portao_3_2000_20_5", (6, 6, -49.7))
+ponto("Loja_0", (-6.8, 0, 13.5))
 print("FACES", len(M.faces), "PEDACOS", len(pedacos), "COLISOES", cont["col"], "LAMPADAS", cont["lamp"])
 exportar("mapas/beco/beco.glb")
