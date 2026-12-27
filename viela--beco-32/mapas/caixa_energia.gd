@@ -40,6 +40,11 @@ func mudar(sim: bool) -> void:
 	Som.em(Som.pegar("energia_volta" if sim else "energia_cai"), global_position, 3, 30)
 
 
+## Alguem na frente dela, e nao do outro lado da parede, alcanca a chave.
+func alcanca(p: Vector3) -> bool:
+	return (global_transform.affine_inverse() * p).z > 0.15 and frente().distance_to(p) < 1.5
+
+
 ## Onde ficar para mexer nela.
 func frente() -> Vector3:
 	return global_position + global_basis.z * 0.7 + Vector3.DOWN * 1.3

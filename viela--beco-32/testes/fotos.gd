@@ -9,7 +9,10 @@ const PONTOS := [["largo", Vector3(0, 1.6, 19), 0.0, 0.0], ["vendinha", Vector3(
 	["mirante", Vector3(0, 10.6, -65), 180.0, -0.2], ["subida", Vector3(0, 4.6, -21), 0.0, 0.2], ["morro", Vector3(3, 4.6, 6), 0.0, 0.2],
 	["topo_norte", Vector3(5, 10.6, -65.3), 0.0, -0.1], ["topo_sul", Vector3(0, 10.6, -56.5), 180.0, -0.1], ["topo_leste", Vector3(-8, 10.6, -65.3), -60.0, 0.05], ["topo_sul2", Vector3(-4.5, 10.6, -51), 200.0, -0.05],
 	["escada_direita", Vector3(4.4, 1.6, 13), -40.0, 0.0], ["escada_dentro", Vector3(6.4, 2.6, 10.0), 180.0, -0.3], ["laje_leste", Vector3(6, 4.6, 7.5), -60.0, 0.0], ["laje_oeste", Vector3(-7, 4.6, 7), 200.0, 0.05],
-	["campo_sul", Vector3(0, 7.6, -48), 180.0, 0.1], ["rua_cima", Vector3(-8, 4.6, -20), -80.0, 0.1]]
+	["campo_sul", Vector3(0, 7.6, -48), 180.0, 0.1], ["rua_cima", Vector3(-8, 4.6, -20), -80.0, 0.1],
+	["in_verde", Vector3(1.9, 1.6, 0.2), -35.0, -0.05], ["in_verde2", Vector3(2.0, 4.6, 0.3), -30.0, -0.15], ["in_verde3", Vector3(6.0, 1.6, -1.0), 20.0, 0.1], ["in_amarela", Vector3(1.9, 1.6, 3.6), -130.0, -0.1], ["in_azul", Vector3(-1.9, 4.6, -9.6), 60.0, -0.1],
+	["in_azul2", Vector3(-2.2, 4.6, -15.3), 60.0, -0.1], ["in_tijolo", Vector3(-2.2, 1.6, -1.6), 40.0, -0.05], ["in_tijolo2", Vector3(-3.0, 1.6, -8.3), 130.0, 0.0], ["in_vest", Vector3(-8.7, 7.6, -47.7), 60.0, -0.2], ["fora_verde", Vector3(3.0, 1.6, 2.7), -30.0, 0.1],
+	["varal", Vector3(0, 1.6, 7.6), 0.0, 0.7], ["laje_tijolo", Vector3(-2.0, 4.6, -1.6), 60.0, -0.25], ["fora_azul", Vector3(0.6, 4.6, -10), 60.0, 0.0], ["fora_norte", Vector3(4.4, 4.6, -11.6), 160.0, 0.0], ["beco_porta", Vector3(-0.6, 1.6, 5.0), -140.0, 0.0]]
 
 
 func _ready() -> void:

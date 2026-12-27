@@ -3,7 +3,7 @@ extends Node
 ## Regras de um modo. Roda so no host. A Partida cuida de rede, movimento e tiros;
 ## o modo decide onde nascer, o que uma morte vale e quando acaba.
 
-enum Ruido { AGACHADO, ANDAR, CORRER, LAMPADA, CAIXA, TIRO }
+enum Ruido { AGACHADO, ANDAR, CORRER, LAMPADA, CAIXA, TIRO, PORTA }
 
 var partida: Partida
 

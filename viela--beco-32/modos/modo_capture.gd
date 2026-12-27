@@ -174,7 +174,7 @@ func alarme() -> void:
 
 
 func barulho(onde: Vector3, tipo: Ruido, alcance := 0.0) -> void:
-	var raio: float = [DADOS.som_agachado, DADOS.som_andar, DADOS.som_correr, DADOS.som_lampada, DADOS.som_caixa, alcance * DADOS.som_tiro][tipo]
+	var raio: float = [DADOS.som_agachado, DADOS.som_andar, DADOS.som_correr, DADOS.som_lampada, DADOS.som_caixa, alcance * DADOS.som_tiro, DADOS.som_porta][tipo]
 	for v in vigias():
 		v.ouvir(onde, raio)
 
@@ -185,8 +185,8 @@ func usar(j: Jogador) -> bool:
 		_mandar(r, j, r.humor != Jogador.Humor.SEGUINDO)
 		return true
 	var c := partida.caixa_perto(j)
-	if c == null:
-		return false
+	if c == null or not c.ligada:
+		return false  # apagada, quem liga e a Partida, como nos outros modos
 	partida.mudar_energia(c.setor, false)
 	barulho(c.global_position, Ruido.CAIXA)
 	# O vigia livre mais perto vai religar

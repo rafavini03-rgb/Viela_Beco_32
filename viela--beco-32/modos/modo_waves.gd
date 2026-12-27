@@ -75,6 +75,10 @@ func _comecar_onda() -> void:
 	_proximo = partida.tick + 60
 	_mudou = true
 	partida.sinal("onda_comeca")
+	# Senao, apagar tudo uma vez deixaria os inimigos quase cegos ate o fim
+	for c in partida.mapa.caixas:
+		if not c.ligada:
+			partida.mudar_energia(c.setor, true)
 
 
 func _chegar() -> void:

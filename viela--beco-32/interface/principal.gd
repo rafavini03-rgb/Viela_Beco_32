@@ -199,7 +199,7 @@ func _process(_dt: float) -> void:
 		var ocultos: Array[String] = []
 		var eu := partida.eu
 		var portao: bool = partida.estado.get("modo") == "waves" and partida.portao_perto(eu) != null
-		if not portao and partida.refem_perto(eu) == null and partida.caixa_perto(eu) == null:
+		if not portao and partida.refem_perto(eu) == null and partida.caixa_perto(eu) == null and partida.porta_perto(eu) == null:
 			ocultos.append("usar")
 		if not partida.jogadores.values().any(func(j: Jogador) -> bool: return j.vivo() and j.humor in [Jogador.Humor.SEGUINDO, Jogador.Humor.ESPERANDO]):
 			ocultos.append("ordem")

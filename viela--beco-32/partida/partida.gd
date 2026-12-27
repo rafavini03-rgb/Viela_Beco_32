@@ -19,6 +19,7 @@ const PISOS := ["concreto", "terra", "metal", "madeira"]
 const EM_CORPO := 10
 const EM_LAMPADA := 11
 const EM_NADA := 12
+const EM_PORTA := 13
 
 var mapa: Mapa
 var modo: Modo
@@ -190,14 +191,48 @@ func refem_perto(j: Jogador) -> Jogador:
 	return melhor
 
 
-## Caixa de energia ligada ao alcance da mao.
+## Caixa de energia ao alcance da mao, ligada ou nao.
 func caixa_perto(j: Jogador) -> CaixaEnergia:
-	if estado.get("modo") != "capture":
-		return null
 	for c in mapa.caixas:
-		if c.ligada and c.frente().distance_to(j.position) < 1.5:
+		if c.alcanca(j.position):
 			return c
 	return null
+
+
+## Porta ao alcance da mao.
+func porta_perto(j: Jogador) -> Porta:
+	var melhor: Porta = null
+	for pt in mapa.portas:
+		if pt.alcanca(j.position) and (melhor == null or pt.position.distance_to(j.position) < melhor.position.distance_to(j.position)):
+			melhor = pt
+	return melhor
+
+
+## Quem anda na direcao de uma porta fechada a abre. O cliente abre a sua na hora, sem esperar o host.
+func _empurrar_portas(j: Jogador) -> void:
+	if not j.vivo():
+		return
+	var v := Vector3(j.velocity.x, 0, j.velocity.z)
+	for pt in mapa.portas:
+		if pt.aberta or tick < int(pt.get_meta("espera", 0)):
+			continue
+		var lado := pt.empurrao(j.position, v)
+		if lado == 0:
+			continue
+		var forte := v.length() > Jogador.V_ANDAR * 1.15
+		if sou_host():
+			_todos(_porta, [pt.indice, true, lado, forte])
+			if j.id > 0:
+				modo.barulho(pt.position, Modo.Ruido.PORTA if forte else Modo.Ruido.ANDAR)
+		else:
+			_porta(pt.indice, true, lado, forte)
+
+
+@rpc("authority", "reliable")
+func _porta(i: int, abre: bool, lado: int, forte: bool) -> void:
+	if not abre:
+		mapa.portas[i].set_meta("espera", tick + 20)
+	mapa.portas[i].mudar(abre, lado, forte)
 
 
 func tirar_jogador(id: int) -> void:
@@ -290,18 +325,24 @@ func _atender(id: int) -> void:
 	for c in mapa.caixas:
 		if not c.ligada:
 			apagados.append(c.setor)
+	var portas := PackedInt32Array()
+	for pt in mapa.portas:
+		if pt.aberta:
+			portas.append(pt.indice)
 	_prontos.append(id)
-	_situacao.rpc_id(id, lista, quebradas, abertos, apagados, estado, tick)
+	_situacao.rpc_id(id, lista, quebradas, abertos, apagados, portas, estado, tick)
 	_nasceu.rpc_id(id, j.position, j.giro, modo.segundos_loja())
 	_todos(_aviso, ["%s entrou" % j.nome])
 
 
 @rpc("authority", "reliable")
-func _situacao(lista: Array, quebradas: PackedInt32Array, abertos: PackedInt32Array, apagados: PackedInt32Array, est: Dictionary, tick_host: int) -> void:
+func _situacao(lista: Array, quebradas: PackedInt32Array, abertos: PackedInt32Array, apagados: PackedInt32Array, portas: PackedInt32Array, est: Dictionary, tick_host: int) -> void:
 	for d: Array in lista:
 		criar_jogador(d[0], d[1], d[2], d[3])
 	for i in abertos:
 		mapa.portoes[i].abrir(false)
+	for i in portas:
+		mapa.portas[i].mudar(true, 1, false, false)
 	for i in apagados:
 		mapa.mudar_energia(i, false)
 	_estado(est)
@@ -408,6 +449,7 @@ func _tick_host() -> void:
 				n -= 1
 				j.credito -= 1.0
 				_simular(j, j.fila.pop_front())
+		_empurrar_portas(j)
 		if j.vivo() and j.position.y < mapa.fundo:
 			_ferir(j, null, 999, false)
 	for j: Jogador in jogadores.values():
@@ -468,6 +510,7 @@ func _tick_cliente() -> void:
 	var c := _meu_comando()
 	eu.simular(c)
 	eu.ultimo_cmd = c.tick
+	_empurrar_portas(eu)
 	_sentir(c)
 	var gravado := PackedByteArray()
 	gravado.resize(Jogador.TAM_ESTADO)
@@ -640,6 +683,15 @@ func _usar(j: Jogador) -> void:
 		return
 	var g := portao_perto(j)
 	if g == null or not modo.usa_portoes():
+		var c := caixa_perto(j)
+		var pt := porta_perto(j)
+		if c:
+			mudar_energia(c.setor, not c.ligada)
+			modo.barulho(c.global_position, Modo.Ruido.CAIXA)
+			_todos(_aviso, ["%s %s a luz: %s" % [j.nome, "ligou" if c.ligada else "desligou", mapa.setores[c.setor]]])
+		elif pt:
+			var lado := 1 if (pt.global_transform.affine_inverse() * j.position).z > 0 else -1
+			_todos(_porta, [pt.indice, not pt.aberta, lado, false])
 		return
 	if j.dinheiro < g.preco:
 		_para(j.id, _compra, [false])
@@ -701,7 +753,7 @@ func _compra(certo: bool) -> void:
 
 
 func _raio_mundo(de: Vector3, dir: Vector3, alcance: float) -> Dictionary:
-	var q := PhysicsRayQueryParameters3D.create(de, de + dir * alcance, 1 | 4)
+	var q := PhysicsRayQueryParameters3D.create(de, de + dir * alcance, 1 | 4 | Porta.CAMADA)
 	var r := mapa.get_world_3d().direct_space_state.intersect_ray(q)
 	if r.is_empty():
 		return {"dist": alcance, "tipo": EM_NADA, "normal": -dir}
@@ -709,6 +761,8 @@ func _raio_mundo(de: Vector3, dir: Vector3, alcance: float) -> Dictionary:
 	if r["collider"] is Lampada:
 		s["tipo"] = EM_LAMPADA
 		s["lampada"] = r["collider"].indice
+	elif r["collider"] is Porta:
+		s["tipo"] = EM_PORTA
 	else:
 		s["tipo"] = PISOS.find(Mapa.piso_de(r["collider"]))
 	return s
@@ -831,6 +885,10 @@ func _mostrar_tiro(de: Vector3, ate: Vector3, normal: Vector3, tipo: int, com_so
 		_efeitos.impacto(ate, normal, Color(0.7, 0.08, 0.1), false)
 		if com_som:
 			Som.em(Som.pegar("impacto_corpo"), ate, 0, 25)
+	elif tipo == EM_PORTA:  # sem marca: ela ficaria no ar quando a porta abrisse
+		_efeitos.impacto(ate, normal, Color(0.5, 0.38, 0.25), false)
+		if com_som:
+			Som.em(Som.pegar("impacto_parede"), ate, -3, 25)
 	elif tipo < PISOS.size():
 		_efeitos.impacto(ate, normal, Color(1.2, 0.9, 0.4) if tipo == 2 else Color(0.6, 0.55, 0.5), true)
 		if com_som:
@@ -1007,5 +1065,5 @@ func _freio() -> float:
 
 
 func _raio_visao(de: Vector3, para: Vector3) -> float:
-	var r := mapa.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(de, de + para, 1))
+	var r := mapa.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(de, de + para, 1 | Porta.CAMADA))
 	return para.length() if r.is_empty() else de.distance_to(r["position"])

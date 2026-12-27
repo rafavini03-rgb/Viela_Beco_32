@@ -22,6 +22,7 @@ extends Node3D
 
 var lampadas: Array[Lampada] = []
 var portoes: Array[Portao] = []
+var portas: Array[Porta] = []
 var lojas: Array[Vector3] = []
 var caixas: Array[CaixaEnergia] = []  # na ordem dos setores
 var refens: Array = []   # [zona, Vector3]
@@ -63,6 +64,13 @@ func _ready() -> void:
 			g.transform = (no as Node3D).transform
 			portoes.append(g)
 			add_child(g)
+		elif n.begins_with("Porta_"):
+			var pt := Porta.new()
+			pt.largura = int(n.get_slice("_", 1)) / 10.0
+			pt.indice = portas.size()
+			pt.transform = (no as Node3D).transform
+			portas.append(pt)
+			add_child(pt)
 		elif n.begins_with("Caixa_"):
 			var cx := CaixaEnergia.new()
 			cx.setor = int(n.get_slice("_", 1))
@@ -110,6 +118,7 @@ func _ready() -> void:
 ## Calcula a luz de todos os vertices. Usa await para nao travar a tela.
 func acender(progresso: Callable) -> void:
 	await _luz.calcular(progresso)
+	_luz_das_portas()
 
 
 func quebrar(i: int) -> void:
@@ -118,6 +127,7 @@ func quebrar(i: int) -> void:
 		lampadas[i].quebrar()
 		if antes:
 			_luz.mudou([i])
+			_luz_das_portas()
 
 
 ## Liga ou desliga todas as lampadas de um setor.
@@ -132,6 +142,15 @@ func mudar_energia(setor: int, ligada: bool) -> void:
 			if l.inteira:
 				quais.append(l.indice)
 	_luz.mudou(quais)
+	_luz_das_portas()
+
+
+## A porta recebe a luz dos dois lados dela, para nao ficar preta nem brilhar no escuro.
+func _luz_das_portas() -> void:
+	for pt in portas:
+		var a := luz_em(pt.position + Vector3.UP * 1.3 + pt.basis.z * 0.5)
+		var b := luz_em(pt.position + Vector3.UP * 1.3 - pt.basis.z * 0.5)
+		pt.iluminar(a.lerp(b, 0.5))
 
 
 ## Marca no chao de onde levar os refens.
@@ -168,9 +187,9 @@ func caminho(de: Vector3, ate: Vector3) -> PackedVector3Array:
 	return NavigationServer3D.map_get_path(get_world_3d().navigation_map, de, ate, true)
 
 
-## Nada do cenario entre os dois pontos.
+## Nada do cenario entre os dois pontos. Porta fechada conta.
 func livre(de: Vector3, ate: Vector3) -> bool:
-	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(de, ate, 1)).is_empty()
+	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(de, ate, 1 | Porta.CAMADA)).is_empty()
 
 
 func zona_aberta(z: int) -> bool:

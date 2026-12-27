@@ -207,6 +207,7 @@ func _texto_dica(p: Partida) -> String:
 	if not p.eu.vivo():
 		return ""
 	var toque := Ajustes.usa_toque()
+	var perto := _dica_de_usar(p, "USA" if toque else Ajustes.nome_tecla("usar"))
 	if p.estado.get("modo") == "waves":
 		var g := p.portao_perto(p.eu)
 		if g:
@@ -216,15 +217,25 @@ func _texto_dica(p: Partida) -> String:
 		var r := p.refem_perto(p.eu)
 		if r:
 			return "%s: %s" % [t, {Jogador.Humor.PRESO: "soltar o refém", Jogador.Humor.SEGUINDO: "mandar esperar"}.get(r.humor, "chamar o refém")]
-		var cx := p.caixa_perto(p.eu)
-		if cx:
-			return "%s: desligar a luz (%s)" % [t, p.mapa.setores[cx.setor]]
-		if not toque and p.loja_aberta(p.eu):
-			return "%s: loja" % Ajustes.nome_tecla("loja")
+	if perto != "":
+		return perto
+	if not toque and p.estado.get("modo") == "capture" and p.estado["fase"] != "fim" and p.loja_aberta(p.eu):
+		return "%s: loja" % Ajustes.nome_tecla("loja")
 	if not toque and p.estado.has("meta") and p.loja_aberta(p.eu):
 		return "%s: loja  (%d s)" % [Ajustes.nome_tecla("loja"), ceili((p.eu.loja_ate - p.tick) / 60.0)]
 	if not toque and p.loja_aberta(p.eu) and p.estado.get("modo") == "waves":
 		return "%s: loja" % Ajustes.nome_tecla("loja") + ("" if p.estado["fase"] != "intervalo" else "   ·   Enter: chamar a onda")
+	return ""
+
+
+## Caixa de energia ou porta ao alcance da mao.
+func _dica_de_usar(p: Partida, t: String) -> String:
+	var cx := p.caixa_perto(p.eu)
+	if cx:
+		return "%s: %s a luz (%s)" % [t, "desligar" if cx.ligada else "ligar", p.mapa.setores[cx.setor]]
+	var pt := p.porta_perto(p.eu)
+	if pt and pt.aberta:
+		return "%s: fechar a porta" % t
 	return ""
 
 

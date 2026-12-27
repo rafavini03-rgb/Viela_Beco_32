@@ -25,7 +25,7 @@ func _host() -> void:
 	por(p.eu, lugar(0, 0.02, 17))
 	por(o, lugar(0, 0.02, 9))
 	var i := 0
-	while p.jogadores.size() > 1 and i < 60 * 32:
+	while p.jogadores.size() > 1 and i < 60 * 44:
 		# Anda de lado: o cliente tem de acertar um alvo em movimento
 		Input.action_press("direita" if int(i / 50.0) % 2 == 0 else "esquerda")
 		Input.action_release("esquerda" if int(i / 50.0) % 2 == 0 else "direita")
@@ -90,6 +90,20 @@ func _cliente() -> void:
 	await ticks(60)
 	confere(p.eu.pentes[2] == 5 and p.eu.lugar == 0, "tiro de escopeta e troca para a faca")
 	confere(p.correcoes - c1 <= 4, "correcoes com compra e troca: %d" % (p.correcoes - c1))
+	var c2 := p.correcoes
+	var porta: Porta = null
+	for q in p.mapa.portas:
+		if q.position.distance_to(lugar(4.5, 0, 0.9)) < 0.4: porta = q
+	confere(await trilha(rota([Vector3(0, 0, 9), Vector3(0, 0, 0.4), Vector3(0.45, 0, 0.35)]), true) < 0, "chegou na caixa do beco")
+	var do_beco := p.mapa.lampadas.filter(func(o: Lampada) -> bool: return o.setor == 2 and o.inteira)
+	await toque_em("usar")
+	await ticks(40)
+	confere(not p.mapa.caixas[2].ligada and do_beco.all(func(o: Lampada) -> bool: return not o.acesa), "cliente apagou a luz do beco")
+	await toque_em("usar")
+	await ticks(40)
+	confere(p.mapa.caixas[2].ligada, "e acendeu de novo")
+	confere(not porta.aberta and await trilha(rota([Vector3(0, 0, 2), Vector3(4.5, 0, 2), Vector3(4.5, 0, -1.4)]), true) < 0 and porta.aberta, "cliente passou pela porta correndo")
+	confere(p.correcoes - c2 <= 4, "correcoes com porta e caixa: %d" % (p.correcoes - c2))
 	print("  total de correcoes: ", p.correcoes)
 	Rede.sair()
 	await ticks(30)

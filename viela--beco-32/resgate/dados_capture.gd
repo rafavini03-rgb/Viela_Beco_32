@@ -28,6 +28,8 @@ extends Resource
 @export var som_agachado := 1.0
 @export var som_lampada := 16.0
 @export var som_caixa := 7.0
+## Porta aberta na corrida.
+@export var som_porta := 12.0
 ## Parte do alcance do som do tiro que os inimigos ouvem.
 @export var som_tiro := 0.5
 
