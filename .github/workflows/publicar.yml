@@ -41,16 +41,22 @@ jobs:
           ~/godot/godot --headless --path viela--beco-32 --import
       - name: Testar o jogo
         run: |
-          jogo() { timeout "$1" ~/godot/godot --headless --path viela--beco-32 -- --sem-ajustes "${@:2}"; }
+          # Testa um pacote exportado, porque a exportacao pode perder dados que o projeto mostra certo
+          sed -i 's/exclude_filter="testes\/\*"/exclude_filter=""/' viela--beco-32/export_presets.cfg
+          ~/godot/godot --headless --path viela--beco-32 --export-pack Windows "$PWD/teste.pck" > pacote.txt 2>&1 || { cat pacote.txt; exit 1; }
+          git checkout -- viela--beco-32/export_presets.cfg; rm -rf viela--beco-32/.godot/exported
+          mkdir -p vazio; cd vazio
+          jogo() { timeout "$1" ~/godot/godot --headless --main-pack ../teste.pck -- --sem-ajustes "${@:2}"; }
           T=--roteiro=res://testes
           jogo 120 --treino $T/solo.gd > solo.txt 2>&1 & a=$!
           jogo 80 --host --porta=25001 $T/rede.gd > host.txt 2>&1 &
           sleep 4
           jogo 70 --entrar=127.0.0.1 --porta=25001 $T/rede.gd > cliente.txt 2>&1 & b=$!
-          timeout 120 ~/godot/godot --headless --fixed-fps 60 --path viela--beco-32 -- --sem-ajustes --waves $T/waves.gd > waves.txt 2>&1 & c=$!
-          ok=0; wait $a || ok=1; wait $b || ok=1; wait $c || ok=1
-          grep -hE "ok  |FALHA|RESULTADO|HOST" solo.txt host.txt cliente.txt waves.txt || true
-          if grep -h -A3 "SCRIPT ERROR" solo.txt host.txt cliente.txt waves.txt; then ok=1; fi
+          timeout 120 ~/godot/godot --headless --fixed-fps 60 --main-pack ../teste.pck -- --sem-ajustes --waves $T/waves.gd > waves.txt 2>&1 & c=$!
+          timeout 120 ~/godot/godot --headless --fixed-fps 60 --main-pack ../teste.pck -- --sem-ajustes --capture $T/capture.gd > capture.txt 2>&1 & d=$!
+          ok=0; wait $a || ok=1; wait $b || ok=1; wait $c || ok=1; wait $d || ok=1
+          grep -hE "ok  |FALHA|RESULTADO|HOST" solo.txt host.txt cliente.txt waves.txt capture.txt || true
+          if grep -h -A3 "SCRIPT ERROR" solo.txt host.txt cliente.txt waves.txt capture.txt; then ok=1; fi
           exit $ok
       - name: Conferir se a versão já saiu
         id: v

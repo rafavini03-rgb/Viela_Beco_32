@@ -8,6 +8,9 @@ func _ready() -> void:
 	await comecar()
 	print("  luz do mapa e carregamento: %d ms" % (Time.get_ticks_msec() - ini))
 	por(p.eu, Vector3(0, 0.02, 19))
+	if p.modo is ModoCapture:
+		p.modo.nivel = 9
+		p.modo._por_vigias()  # mais 14 inimigos, alem dos do primeiro resgate
 	if p.modo is ModoWaves:
 		p.modo._ate = 1 << 30
 		p.eu.vida_base = 60000

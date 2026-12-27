@@ -4,6 +4,7 @@ extends "res://testes/base.gd"
 
 func _ready() -> void:
 	await comecar()
+	confere(p.mapa.zonas.size() == 4 and p.mapa.portoes.all(func(g: Portao) -> bool: return g.aberto), "treino com todos os portoes abertos")
 	print("MOVIMENTO")
 	var eu := p.eu
 	confere(eu.no_chao and absf(eu.position.y) < 0.05, "nasce no chao: %v" % eu.position)
