@@ -1,0 +1,37 @@
+[gd_resource type="Resource" script_class="DadosArma" format=3]
+
+[ext_resource type="Script" path="res://armas/dados_arma.gd" id="1"]
+[ext_resource type="PackedScene" path="res://modelos/submetralhadora.glb" id="2"]
+[ext_resource type="AudioStream" path="res://sons/submetralhadora_tiro.wav" id="3"]
+[ext_resource type="AudioStream" path="res://sons/longa_recarga.wav" id="4"]
+[ext_resource type="AudioStream" path="res://sons/pistola_seco.wav" id="5"]
+
+[resource]
+script = ExtResource("1")
+nome = "Zunido 45"
+modelo = ExtResource("2")
+lugar = 2
+preco = 900
+preco_municao = 140
+descricao = "Cadência alta, para os becos apertados."
+dano = 17.0
+multiplicador_cabeca = 1.7
+alcance_cheio = 9.0
+alcance = 45.0
+dano_no_limite = 0.35
+tiros_por_minuto = 780.0
+automatica = true
+pente = 30
+reserva = 150
+tempo_recarga = 1.9
+dispersao = 1.5
+dispersao_movendo = 2.6
+dispersao_mirando = 0.5
+coice_vertical = 0.62
+coice_lateral = 0.45
+zoom = 0.82
+pos_quadril = Vector3(0.17, -0.2, -0.38)
+pos_mira = Vector3(0, -0.1, -0.3)
+som_tiro = ExtResource("3")
+som_recarga = ExtResource("4")
+som_seco = ExtResource("5")

@@ -19,6 +19,8 @@ var _coice := 0.0
 var _fase := 0.0
 var _balanco := Vector2.ZERO
 var _tremida := 0.0
+var _sobe := 0.0
+var _visivel := true
 
 
 func _init() -> void:
@@ -35,7 +37,11 @@ func _init() -> void:
 
 func equipar(d: DadosArma) -> void:
 	_dados = d
+	_sobe = 1.0
+	_coice = 0.0
+	_base.clear()
 	if _modelo:
+		_brilho.get_parent().remove_child(_brilho)
 		_modelo.queue_free()
 	_modelo = d.modelo.instantiate()
 	_suporte.add_child(_modelo)
@@ -76,12 +82,18 @@ func animar(dt: float, vel: float, mirando: bool, fracao_recarga: float, giro_mo
 	_fase += vel * dt * 2.2
 	_balanco = _balanco.lerp(giro_mouse.limit_length(0.05), minf(1, dt * 12))
 	var amp := clampf(vel / 6.0, 0, 1) * (1.0 - m * 0.85) * (1.0 if no_chao else 0.3)
-	var pos := Vector3(0.17, -0.2, -0.42).lerp(Vector3(0, -0.092, -0.36), m)
+	var pos := _dados.pos_quadril.lerp(_dados.pos_mira, m)
 	pos += Vector3(sin(_fase) * 0.02, -absf(cos(_fase)) * 0.022, 0) * amp
 	pos += Vector3(_balanco.x, -_balanco.y, 0) * 0.5 * (1.0 - m * 0.7)
-	pos.z += _coice * 0.05
+	var faca := _dados.tipo == DadosArma.Tipo.FACA
+	pos.z += _coice * 0.05 * (-3.0 if faca else 1.0)
+	_sobe = move_toward(_sobe, 0, dt * 3.6)
+	pos.y -= _sobe * _sobe * 0.35
 	_suporte.position = pos * ESCALA
 	_suporte.rotation = Vector3(_coice * 0.12, _balanco.x * 1.2, _balanco.x * 0.8)
+	if faca:
+		_suporte.rotation = Vector3(-_coice * 0.5, _coice * 1.1 + _balanco.x, _coice * 0.7)
+		_brilho.visible = false
 	_ferrolho.position = _base[_ferrolho] + Vector3(0, 0, clampf(_coice * 2 - 1, 0, 1) * 0.045)
 	# Recarga: 0 parada; sobe de 0 a 1
 	var r := fracao_recarga
@@ -94,6 +106,7 @@ func animar(dt: float, vel: float, mirando: bool, fracao_recarga: float, giro_mo
 		_ferrolho.position.z += 0.04
 	var alvo: float = Ajustes.ler("campo_visao")
 	fov = lerpf(alvo, alvo * _dados.zoom, m)
+	_suporte.visible = _visivel and not na_luneta()
 	_tremida = move_toward(_tremida, 0, dt * 3)
 	h_offset = sin(Time.get_ticks_msec() * 0.09) * _tremida * 0.03
 	v_offset = cos(Time.get_ticks_msec() * 0.11) * _tremida * 0.03
@@ -104,4 +117,8 @@ func iluminar(luz: Color) -> void:
 
 
 func mostrar_arma(sim: bool) -> void:
-	_suporte.visible = sim
+	_visivel = sim
+
+
+func na_luneta() -> bool:
+	return _dados != null and _dados.luneta and _mira > 0.85

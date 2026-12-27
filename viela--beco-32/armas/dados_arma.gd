@@ -2,12 +2,27 @@ class_name DadosArma
 extends Resource
 ## Numeros de uma arma. Edite os arquivos .tres no Inspetor, sem mexer no codigo.
 
+enum Tipo { FOGO, FACA }
+enum Lugar { FACA, SECUNDARIA, PRINCIPAL }
+
 @export var nome := "Arma"
 @export var modelo: PackedScene
+@export var tipo := Tipo.FOGO
+## Espaço que a arma ocupa. Comprar outra do mesmo espaço substitui a atual.
+@export var lugar := Lugar.PRINCIPAL
+
+@export_group("Loja")
+@export var preco := 0
+@export var preco_municao := 100
+@export_multiline var descricao := ""
 
 @export_group("Dano")
 @export var dano := 25.0
 @export var multiplicador_cabeca := 2.0
+## Só na faca: golpe pelas costas.
+@export var multiplicador_costas := 1.0
+## Balins por tiro. O dano vale para cada um.
+@export_range(1, 16) var chumbos := 1
 ## Ate esta distancia, em metros, o dano e cheio.
 @export var alcance_cheio := 15.0
 ## Distancia maxima do tiro.
@@ -31,6 +46,12 @@ extends Resource
 @export var coice_lateral := 0.5
 ## Campo de visao ao mirar, em relacao ao normal.
 @export_range(0.2, 1) var zoom := 0.78
+## Mira telescópica: some com a arma e mostra a luneta.
+@export var luneta := false
+
+@export_group("Primeira pessoa")
+@export var pos_quadril := Vector3(0.17, -0.2, -0.42)
+@export var pos_mira := Vector3(0, -0.092, -0.36)
 
 @export_group("Sons")
 @export var som_tiro: AudioStream

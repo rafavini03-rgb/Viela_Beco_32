@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DadosMelhoria" format=3]
+
+[ext_resource type="Script" path="res://loja/dados_melhoria.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+nome = "Perna de ladeira"
+descricao = "5% mais rápido"
+efeito = 2
+niveis = 3
+preco = 500
+aumento_preco = 350
+valor = 0.05

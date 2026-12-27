@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="DadosArma" format=3]
+
+[ext_resource type="Script" path="res://armas/dados_arma.gd" id="1"]
+[ext_resource type="PackedScene" path="res://modelos/rifle.glb" id="2"]
+[ext_resource type="AudioStream" path="res://sons/rifle_tiro.wav" id="3"]
+[ext_resource type="AudioStream" path="res://sons/longa_recarga.wav" id="4"]
+[ext_resource type="AudioStream" path="res://sons/pistola_seco.wav" id="5"]
+
+[resource]
+script = ExtResource("1")
+nome = "Vigia 7"
+modelo = ExtResource("2")
+lugar = 2
+preco = 2600
+preco_municao = 260
+descricao = "Luneta e muito alcance. Um tiro por vez."
+dano = 115.0
+multiplicador_cabeca = 2.5
+alcance_cheio = 70.0
+alcance = 130.0
+dano_no_limite = 0.8
+tiros_por_minuto = 46.0
+pente = 5
+reserva = 25
+tempo_recarga = 2.8
+dispersao = 3.5
+dispersao_movendo = 6.0
+dispersao_mirando = 0.0
+coice_vertical = 5.0
+coice_lateral = 0.8
+zoom = 0.3
+luneta = true
+pos_quadril = Vector3(0.17, -0.2, -0.34)
+pos_mira = Vector3(0, -0.111, -0.3)
+barulho = 120.0
+som_tiro = ExtResource("3")
+som_recarga = ExtResource("4")
+som_seco = ExtResource("5")

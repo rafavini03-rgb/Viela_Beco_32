@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="DadosArma" format=3]
+
+[ext_resource type="Script" path="res://armas/dados_arma.gd" id="1"]
+[ext_resource type="PackedScene" path="res://modelos/faca.glb" id="2"]
+[ext_resource type="AudioStream" path="res://sons/faca_golpe.wav" id="3"]
+
+[resource]
+script = ExtResource("1")
+nome = "Peixeira"
+modelo = ExtResource("2")
+tipo = 1
+lugar = 0
+descricao = "Silenciosa. Pelas costas, derruba quase qualquer um."
+dano = 55.0
+multiplicador_cabeca = 1.0
+multiplicador_costas = 3.5
+alcance_cheio = 2.0
+alcance = 2.0
+tiros_por_minuto = 110.0
+automatica = true
+pente = 0
+reserva = 0
+tempo_recarga = 0.0
+dispersao = 0.0
+dispersao_movendo = 0.0
+coice_vertical = 0.0
+coice_lateral = 0.0
+zoom = 1.0
+pos_quadril = Vector3(0.2, -0.17, -0.38)
+pos_mira = Vector3(0.2, -0.17, -0.38)
+barulho = 5.0
+som_tiro = ExtResource("3")

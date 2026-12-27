@@ -11,12 +11,21 @@ const V_CORRER := 6.0
 const V_AGACHADO := 2.0
 const V_PULO := 5.8  # sobe 1,1 m: passa de um caixote
 const GRAVIDADE := 15.0
-const TAM_ESTADO := 43
+const TAM_ESTADO := 70
+const TROCA := 18  # ticks para trocar de arma
 
 var id := 0
 var nome := ""
 var equipe := 0
-var arma: DadosArma
+var tipo_bot := -1  ## posicao em Catalogo de bots, ou -1 para pessoas
+var escala := 1.0  ## tamanho do alvo e do boneco; o corpo que bate na parede nao muda
+var vida_base := 100.0
+var mult_velocidade := 1.0
+var mult_dano := 1.0
+var dinheiro := 0
+var arma: DadosArma:
+	get:
+		return Catalogo.ARMAS[armas[lugar]]
 var vida := 100.0
 var abates := 0
 var mortes := 0
@@ -24,8 +33,24 @@ var mortes := 0
 # Estado simulado
 var no_chao := false
 var altura := ALTURA
-var pente := 0
-var reserva := 0
+var lugar := 1
+var armas: Array[int] = [Catalogo.FACA, Catalogo.PISTOLA, Catalogo.NADA]
+var pentes: Array[int] = [0, 0, 0]
+var reservas: Array[int] = [0, 0, 0]
+var troca := 0
+var colete := Catalogo.NADA
+var colete_vida := 0.0
+var melhorias: Array[int] = [0, 0, 0]
+var pente: int:
+	get:
+		return pentes[lugar]
+	set(v):
+		pentes[lugar] = v
+var reserva: int:
+	get:
+		return reservas[lugar]
+	set(v):
+		reservas[lugar] = v
 var esfria := 0
 var recarga := 0
 var gatilho_solto := true
@@ -39,6 +64,7 @@ var disparou := false
 var clicou_seco := false
 var comecou_recarga := false
 var pulou := false
+var trocou := false
 
 # Host
 var fila: Array[Comando] = []
@@ -46,6 +72,8 @@ var ultimo_cmd := 0
 var credito := 10.0
 var historico: Array = []  ## [tick, posicao, altura]
 var renasce_em := 0
+var ultimo_tiro := -999
+var usava := false
 
 var _forma := CapsuleShape3D.new()
 var _colisor := CollisionShape3D.new()
@@ -66,12 +94,53 @@ func _init() -> void:
 	_teto.collision_mask = 1
 
 
-func equipar(d: DadosArma) -> void:
-	arma = d
-	pente = d.pente
-	reserva = d.reserva
+## Volta ao basico: faca e pistola cheia.
+func equipar_inicio() -> void:
+	armas = [Catalogo.FACA, Catalogo.PISTOLA, Catalogo.NADA]
+	for i in 3:
+		_encher(i)
+	lugar = 1
+	colete = Catalogo.NADA
+	colete_vida = 0
+	melhorias = [0, 0, 0]
 	esfria = 0
 	recarga = 0
+	troca = 0
+
+
+func receber_arma(i: int) -> void:
+	lugar = Catalogo.ARMAS[i].lugar
+	armas[lugar] = i
+	_encher(lugar)
+	recarga = 0
+	esfria = 0
+	troca = TROCA
+
+
+func _encher(l: int) -> void:
+	pentes[l] = Catalogo.ARMAS[armas[l]].pente if armas[l] != Catalogo.NADA else 0
+	reservas[l] = Catalogo.ARMAS[armas[l]].reserva if armas[l] != Catalogo.NADA else 0
+
+
+func _melhoria(e: DadosMelhoria.Efeito) -> float:
+	var v := 0.0
+	for i in Catalogo.MELHORIAS.size():
+		if Catalogo.MELHORIAS[i].efeito == e:
+			v += Catalogo.MELHORIAS[i].valor * melhorias[i]
+	return v
+
+
+func vida_max() -> float:
+	return vida_base + _melhoria(DadosMelhoria.Efeito.VIDA)
+
+
+func ticks_recarga() -> int:
+	return maxi(1, roundi(arma.recarga_ticks() * (1.0 - _melhoria(DadosMelhoria.Efeito.RECARGA))))
+
+
+func _peso() -> float:
+	var v := mult_velocidade * (1.0 + _melhoria(DadosMelhoria.Efeito.VELOCIDADE))
+	return v * Catalogo.COLETES[colete].velocidade if colete != Catalogo.NADA else v
 
 
 func vivo() -> bool:
@@ -87,6 +156,7 @@ func simular(c: Comando) -> void:
 	clicou_seco = false
 	comecou_recarga = false
 	pulou = false
+	trocou = false
 	if not vivo():
 		return
 	var dt := 1.0 / Engine.physics_ticks_per_second
@@ -99,7 +169,7 @@ func simular(c: Comando) -> void:
 	altura = move_toward(altura, alvo, 4.5 * dt)
 	_ajustar_forma()
 
-	mirando = c.tem(Comando.MIRAR) and recarga == 0
+	mirando = c.tem(Comando.MIRAR) and recarga == 0 and arma.tipo == DadosArma.Tipo.FOGO
 	var mov := c.mover.limit_length(1.0)
 	var vel := V_ANDAR
 	if altura < ALTURA - 0.15:
@@ -108,6 +178,7 @@ func simular(c: Comando) -> void:
 		vel = V_CORRER
 	elif mirando:
 		vel = V_ANDAR * 0.6
+	vel *= _peso()
 	var dir := Vector3(mov.x, 0, -mov.y).rotated(Vector3.UP, giro) * vel
 	var acel := (45.0 if mov != Vector2.ZERO else 38.0) if no_chao else 11.0
 	var plano := Vector3(velocity.x, 0, velocity.z).move_toward(dir, acel * dt)
@@ -132,8 +203,14 @@ func correndo(c: Comando) -> bool:
 
 
 func _simular_arma(c: Comando) -> void:
-	if arma == null:
-		return
+	if c.lugar >= 1 and c.lugar <= 3 and c.lugar - 1 != lugar and armas[c.lugar - 1] != Catalogo.NADA:
+		lugar = c.lugar - 1
+		troca = TROCA
+		recarga = 0
+		esfria = 0
+		trocou = true
+	if troca > 0:
+		troca -= 1
 	if esfria > 0:
 		esfria -= 1
 	if recarga > 0:
@@ -143,9 +220,11 @@ func _simular_arma(c: Comando) -> void:
 			pente += n
 			reserva -= n
 	var quer := c.tem(Comando.ATIRAR)
-	if quer and (gatilho_solto or arma.automatica) and esfria == 0 and recarga == 0:
+	if quer and (gatilho_solto or arma.automatica) and esfria == 0 and recarga == 0 and troca == 0:
 		esfria = arma.intervalo_ticks()
-		if pente > 0:
+		if arma.tipo == DadosArma.Tipo.FACA:
+			disparou = true
+		elif pente > 0:
 			pente -= 1
 			disparou = true
 		else:
@@ -153,8 +232,8 @@ func _simular_arma(c: Comando) -> void:
 		gatilho_solto = false
 	elif not quer:
 		gatilho_solto = true
-	if recarga == 0 and reserva > 0 and pente < arma.pente and (c.tem(Comando.RECARREGAR) or clicou_seco):
-		recarga = arma.recarga_ticks()
+	if recarga == 0 and troca == 0 and reserva > 0 and pente < arma.pente and (c.tem(Comando.RECARREGAR) or clicou_seco):
+		recarga = ticks_recarga()
 		comecou_recarga = true
 
 
@@ -171,13 +250,13 @@ func _ajustar_forma() -> void:
 
 
 ## Direcao do tiro. A semente (jogador + tick) da o mesmo desvio no host e no cliente.
-func direcao_tiro(c: Comando) -> Vector3:
+func direcao_tiro(c: Comando, chumbo := 0) -> Vector3:
 	var d := arma.dispersao
 	if Vector2(velocity.x, velocity.z).length() > 1.0 or not no_chao:
 		d = arma.dispersao_movendo
 	if mirando:
 		d *= arma.dispersao_mirando
-	var r := rand_from_seed(hash(Vector2i(id, c.tick)))
+	var r := rand_from_seed(hash(Vector3i(id, c.tick, chumbo)))
 	var r2 := rand_from_seed(r[1])
 	var ang := (r[0] % 3600) / 3600.0 * TAU
 	var raio := deg_to_rad(d) * sqrt((r2[0] % 1000) / 1000.0)
@@ -197,12 +276,25 @@ func gravar_estado(b: PackedByteArray, em: int) -> void:
 	b.encode_s16(em + 28, roundi(inclinacao / 1.55 * 32767))
 	b.encode_u8(em + 30, int(no_chao) | int(gatilho_solto) << 1 | int(pulo_solto) << 2 | int(mirando) << 3)
 	b.encode_u16(em + 31, roundi(altura * 10000))
-	b.encode_u8(em + 33, ceili(clampf(vida, 0, 255)))
-	b.encode_u16(em + 34, pente)
-	b.encode_u16(em + 36, reserva)
-	b.encode_u16(em + 38, esfria)
-	b.encode_u16(em + 40, recarga)
-	b.encode_u8(em + 42, equipe)
+	b.encode_u8(em + 33, lugar)
+	for i in 3:
+		b.encode_u8(em + 34 + i, armas[i])
+		b.encode_u8(em + 37 + i, pentes[i])
+		b.encode_u16(em + 40 + i * 2, reservas[i])
+		b.encode_u8(em + 46 + i, melhorias[i])
+	b.encode_u16(em + 49, esfria)
+	b.encode_u16(em + 51, recarga)
+	b.encode_u8(em + 53, troca)
+	b.encode_u8(em + 54, colete)
+	# daqui em diante o cliente nao preve
+	b.encode_u8(em + 55, ceili(colete_vida))
+	b.encode_u16(em + 56, ceili(maxf(vida, 0)))
+	b.encode_u16(em + 58, roundi(vida_base))
+	b.encode_u32(em + 60, dinheiro)
+	b.encode_u16(em + 64, abates)
+	b.encode_u16(em + 66, mortes)
+	b.encode_u8(em + 68, equipe)
+	b.encode_u8(em + 69, 0)
 
 
 ## Copia de volta a parte simulada. Vida fica por conta da Partida.
@@ -217,12 +309,28 @@ func ler_estado(b: PackedByteArray, em: int) -> void:
 	pulo_solto = f & 4 != 0
 	mirando = f & 8 != 0
 	altura = b.decode_u16(em + 31) / 10000.0
-	pente = b.decode_u16(em + 34)
-	reserva = b.decode_u16(em + 36)
-	esfria = b.decode_u16(em + 38)
-	recarga = b.decode_u16(em + 40)
+	lugar = b.decode_u8(em + 33)
+	for i in 3:
+		armas[i] = b.decode_u8(em + 34 + i)
+		pentes[i] = b.decode_u8(em + 37 + i)
+		reservas[i] = b.decode_u16(em + 40 + i * 2)
+		melhorias[i] = b.decode_u8(em + 46 + i)
+	esfria = b.decode_u16(em + 49)
+	recarga = b.decode_u16(em + 51)
+	troca = b.decode_u8(em + 53)
+	colete = b.decode_u8(em + 54)
 	_ajustar_forma()
 	force_update_transform()
+
+
+## Parte que so o host decide.
+func ler_placar(b: PackedByteArray, em: int) -> void:
+	colete_vida = b.decode_u8(em + 55)
+	vida = b.decode_u16(em + 56)
+	vida_base = b.decode_u16(em + 58)
+	dinheiro = b.decode_u32(em + 60)
+	abates = b.decode_u16(em + 64)
+	mortes = b.decode_u16(em + 66)
 
 
 static func ler_pos(b: PackedByteArray, em: int) -> Vector3:
@@ -231,7 +339,7 @@ static func ler_pos(b: PackedByteArray, em: int) -> Vector3:
 
 ## Compara a previsao com a resposta do host para o mesmo comando.
 static func diverge(a: PackedByteArray, em_a: int, b: PackedByteArray, em_b: int) -> bool:
-	return ler_pos(a, em_a).distance_squared_to(ler_pos(b, em_b)) > 0.0004 or a.slice(em_a + 34, em_a + 42) != b.slice(em_b + 34, em_b + 42)
+	return ler_pos(a, em_a).distance_squared_to(ler_pos(b, em_b)) > 0.0004 or a.slice(em_a + 33, em_a + 55) != b.slice(em_b + 33, em_b + 55)
 
 
 ## Onde o corpo estava em um tick passado: [posicao, altura]. Host apenas.

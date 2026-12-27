@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="DadosArma" format=3]
+
+[ext_resource type="Script" path="res://armas/dados_arma.gd" id="1"]
+[ext_resource type="PackedScene" path="res://modelos/escopeta.glb" id="2"]
+[ext_resource type="AudioStream" path="res://sons/escopeta_tiro.wav" id="3"]
+[ext_resource type="AudioStream" path="res://sons/longa_recarga.wav" id="4"]
+[ext_resource type="AudioStream" path="res://sons/pistola_seco.wav" id="5"]
+
+[resource]
+script = ExtResource("1")
+nome = "Trovão 12"
+modelo = ExtResource("2")
+lugar = 2
+preco = 1100
+preco_municao = 160
+descricao = "Oito balins. De perto, resolve em um disparo."
+dano = 15.0
+multiplicador_cabeca = 1.5
+chumbos = 8
+alcance_cheio = 6.0
+alcance = 28.0
+dano_no_limite = 0.15
+tiros_por_minuto = 68.0
+pente = 6
+reserva = 30
+tempo_recarga = 2.6
+dispersao = 4.2
+dispersao_movendo = 5.0
+dispersao_mirando = 0.75
+coice_vertical = 4.6
+coice_lateral = 1.2
+zoom = 0.85
+pos_quadril = Vector3(0.17, -0.19, -0.36)
+pos_mira = Vector3(0, -0.094, -0.26)
+barulho = 85.0
+som_tiro = ExtResource("3")
+som_recarga = ExtResource("4")
+som_seco = ExtResource("5")

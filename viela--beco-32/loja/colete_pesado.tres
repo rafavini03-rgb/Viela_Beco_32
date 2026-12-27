@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="DadosColete" format=3]
+
+[ext_resource type="Script" path="res://loja/dados_colete.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+nome = "Colete pesado"
+descricao = "Segura muito e pesa."
+preco = 1500
+resistencia = 180
+absorcao = 0.65
+velocidade = 0.82

@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DadosMelhoria" format=3]
+
+[ext_resource type="Script" path="res://loja/dados_melhoria.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+nome = "Mão ligeira"
+descricao = "Recarga 15% mais rápida"
+efeito = 1
+niveis = 3
+preco = 500
+aumento_preco = 350
+valor = 0.15

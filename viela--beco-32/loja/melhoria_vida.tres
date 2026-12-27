@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DadosMelhoria" format=3]
+
+[ext_resource type="Script" path="res://loja/dados_melhoria.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+nome = "Coração de aço"
+descricao = "+25 de vida máxima"
+efeito = 0
+niveis = 4
+preco = 600
+aumento_preco = 400
+valor = 25.0

@@ -6,26 +6,23 @@ const CORES := [Color(0.9, 0.35, 0.3), Color(0.35, 0.6, 0.95), Color(0.95, 0.8, 
 
 var _pecas := {}
 var _materiais: Array[ShaderMaterial] = []
+var _materiais_corpo: Array[ShaderMaterial] = []
 var _arma: Node3D
+var _dados: DadosArma
 var _fase := 0.0
 var _queda := 0.0
 var _rotulo := Label3D.new()
 var _coice := 0.0
 
 
-func montar(nome: String, equipe: int, arma: DadosArma) -> void:
+func montar(nome: String, cor: Color, arma: DadosArma, tamanho := 1.0) -> void:
+	scale = Vector3.ONE * tamanho
 	var m: Node3D = preload("res://modelos/boneco.glb").instantiate()
 	add_child(m)
 	for p in ["Tronco", "Cabeca", "BracoE", "BracoD", "PernaE", "PernaD"]:
 		_pecas[p] = m.get_node(p)
-	_arma = arma.modelo.instantiate()
-	(_pecas["BracoD"] as Node3D).add_child(_arma)
-	_arma.position = Vector3(0, -0.56, -0.02)
-	_arma.rotation.x = -PI / 2
-	_arma.scale = Vector3.ONE * 1.15
-	for mao in ["MaoDireita", "MaoEsquerda"]:
-		_arma.get_node(mao).free()
-	_materiais = Materiais.vestir(self, CORES[equipe % CORES.size()])
+	_materiais_corpo = Materiais.vestir(self, cor)
+	segurar(arma)
 	_rotulo.text = nome
 	_rotulo.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_rotulo.font_size = 32
@@ -34,6 +31,22 @@ func montar(nome: String, equipe: int, arma: DadosArma) -> void:
 	_rotulo.position.y = 2.05
 	_rotulo.visibility_range_end = 25.0
 	add_child(_rotulo)
+
+
+func segurar(arma: DadosArma) -> void:
+	if arma == _dados:
+		return
+	_dados = arma
+	if _arma:
+		_arma.free()
+	_arma = arma.modelo.instantiate()
+	(_pecas["BracoD"] as Node3D).add_child(_arma)
+	_arma.position = Vector3(0, -0.56, -0.02)
+	_arma.rotation.x = -PI / 2
+	_arma.scale = Vector3.ONE * 1.15
+	for mao in ["MaoDireita", "MaoEsquerda"]:
+		_arma.get_node(mao).free()
+	_materiais = _materiais_corpo + Materiais.vestir(_arma)
 
 
 func boca() -> Vector3:
@@ -58,7 +71,7 @@ func animar(dt: float, vel: Vector3, altura: float, inclinacao: float, vivo: boo
 	_pecas["Tronco"].position.y = 0.82 - baixa + absf(cos(_fase)) * 0.02 * clampf(v, 0, 1)
 	_pecas["Cabeca"].position.y = 1.44 - baixa - agacha * 0.08
 	_pecas["Cabeca"].rotation.x = inclinacao * 0.7
-	var braco := PI / 2 + inclinacao + _coice * 0.25 - (0.6 if recarregando else 0.0)
+	var braco := PI / 2 + inclinacao + _coice * (0.25 if _dados.tipo == DadosArma.Tipo.FOGO else -0.9) - (0.6 if recarregando else 0.0)
 	_pecas["BracoD"].position.y = 1.36 - baixa
 	_pecas["BracoE"].position.y = 1.36 - baixa
 	_pecas["BracoD"].rotation = Vector3(braco, 0, 0)
