@@ -1,0 +1,79 @@
+# A cada envio para main: testa o jogo. Se config/version (viela--beco-32/project.godot) ainda
+# nao tem Release, exporta para Windows e Android e publica. Para lancar, basta subir o numero.
+name: Publicar
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+concurrency: publicar
+env:
+  GODOT: 4.7.2
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v4
+        id: godot
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT }}-1
+      - name: Baixar o Godot e os modelos de exportação
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot/modelos && cd ~/godot
+          u="https://github.com/godotengine/godot-builds/releases/download/$GODOT-stable"
+          f="Godot_v$GODOT-stable_linux.x86_64.zip"; m="Godot_v$GODOT-stable_export_templates.tpz"
+          curl -fsSLO "$u/$f"; curl -fsSLO "$u/$m"
+          curl -fsSL "$u/SHA512-SUMS.txt" | grep -E " ($f|$m)$" | sha512sum -c -
+          unzip -q "$f" && mv "${f%.zip}" godot
+          unzip -qj "$m" templates/version.txt templates/android_release.apk templates/windows_release_x86_64.exe -d modelos
+          rm "$f" "$m"
+      - name: Preparar o Godot
+        run: |
+          mkdir -p ~/.local/share/godot/export_templates ~/.config/godot
+          ln -sfn ~/godot/modelos ~/.local/share/godot/export_templates/$GODOT.stable
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' \
+            "$ANDROID_HOME" "$JAVA_HOME_17_X64" > ~/.config/godot/editor_settings-4.7.tres
+          ~/godot/godot --headless --path viela--beco-32 --import
+      - name: Testar o jogo
+        run: |
+          jogo() { timeout "$1" ~/godot/godot --headless --path viela--beco-32 -- --sem-ajustes "${@:2}"; }
+          T=--roteiro=res://testes
+          jogo 120 --treino $T/solo.gd > solo.txt 2>&1 & a=$!
+          jogo 80 --host --porta=25001 $T/rede.gd > host.txt 2>&1 &
+          sleep 4
+          jogo 70 --entrar=127.0.0.1 --porta=25001 $T/rede.gd > cliente.txt 2>&1 & b=$!
+          ok=0; wait $a || ok=1; wait $b || ok=1
+          grep -hE "ok  |FALHA|RESULTADO|HOST" solo.txt host.txt cliente.txt || true
+          if grep -h -A3 "SCRIPT ERROR" solo.txt host.txt cliente.txt; then ok=1; fi
+          exit $ok
+      - name: Conferir se a versão já saiu
+        id: v
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          v="$(sed -n 's/^config\/version="\(.*\)"/\1/p' viela--beco-32/project.godot)"
+          grep -qxE '[0-9]+\.[0-9]{1,2}\.[0-9]{1,2}' <<<"$v" || { echo "::error::Versão fora do padrão X.Y.Z: $v"; exit 1; }
+          echo "versao=$v" >> "$GITHUB_OUTPUT"
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$v" --silent 2>/dev/null; then
+            echo "::notice::A versão $v já está publicada. Para lançar outra, suba config/version."
+          else
+            echo "nova=sim" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Exportar
+        if: steps.v.outputs.nova
+        env:
+          CHAVE: ${{ secrets.ANDROID_CHAVE_BASE64 }}
+          SENHA: ${{ secrets.ANDROID_SENHA }}
+        run: bash ferramentas/montar.sh ~/godot/godot saida
+      - name: Publicar
+        if: steps.v.outputs.nova
+        env: { GH_TOKEN: '${{ github.token }}', V: '${{ steps.v.outputs.versao }}' }
+        run: |
+          # Nasce como rascunho para o launcher nunca ver uma versão pela metade
+          gh release view "v$V" >/dev/null 2>&1 || gh release create "v$V" --draft --target "$GITHUB_SHA" --title "Viela Beco 32 $V" --notes-file NOVIDADES.md
+          gh release upload "v$V" saida/* --clobber
+          gh release edit "v$V" --draft=false --latest
