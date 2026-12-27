@@ -76,6 +76,8 @@ var credito := 10.0
 var historico: Array = []  ## [tick, posicao, altura]
 var renasce_em := 0
 var mandava := false
+var protegido_ate := 0
+var loja_ate := 0  ## no relogio deste aparelho
 var ultimo_tiro := -999
 var usava := false
 

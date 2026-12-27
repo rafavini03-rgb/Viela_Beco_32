@@ -178,6 +178,19 @@ func zona_aberta(z: int) -> bool:
 
 
 ## Lugar para um bot chegar: zona aberta, longe e fora da vista dos jogadores.
+func nascimentos(equipe: String) -> Array:
+	return _nascimentos[equipe]
+
+
+## Todos os lugares, para quem joga sem equipe. Os dos bots ficam virados para o meio do mapa.
+func todos_nascimentos() -> Array:
+	var r: Array = _nascimentos["A"] + _nascimentos["B"]
+	for lista: Array in _bots.values():
+		for p: Vector3 in lista:
+			r.append(Transform3D(Basis(Vector3.UP, atan2(p.x, p.z + 22.0)), p))
+	return r
+
+
 func nascimento_bot(pessoas: Array[Jogador]) -> Vector3:
 	var bons: Array = []
 	var reserva := Vector3.ZERO

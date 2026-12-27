@@ -15,6 +15,8 @@ var _rotulo := Label3D.new()
 var _coice := 0.0
 var _sinal := Label3D.new()
 var _humor := -1
+## Desligado para inimigos em disputas: o nome entregaria a posicao.
+var mostrar_nome := true
 
 
 func montar(nome: String, cor: Color, arma: DadosArma, tamanho := 1.0) -> void:
@@ -99,7 +101,7 @@ func animar(dt: float, vel: Vector3, altura: float, inclinacao: float, vivo: boo
 	_queda = move_toward(_queda, 0.0 if vivo else 1.0, dt * (3.0 if not vivo else 100.0))
 	rotation.x = _queda * _queda * PI / 2
 	position.y += _queda * 0.12
-	_rotulo.visible = vivo
+	_rotulo.visible = vivo and mostrar_nome
 
 
 func iluminar(luz: Color) -> void:

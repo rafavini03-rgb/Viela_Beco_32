@@ -87,7 +87,7 @@ func _ready() -> void:
 		modo = tipo_modo.new()
 		modo.partida = self
 		add_child(modo)
-		criar_jogador(1, Rede.perfis[1]["nome"], modo.equipe_para(1))
+		modo.entrou(criar_jogador(1, Rede.perfis[1]["nome"], modo.equipe_para(1)))
 		modo.iniciar()
 		_comecar(1)
 	else:
@@ -96,6 +96,11 @@ func _ready() -> void:
 
 func sou_host() -> bool:
 	return Rede.sou_host()
+
+
+## Tick do host agora, para contagens iguais em todos os aparelhos.
+func agora() -> int:
+	return tick if sou_host() else int(_vista + ATRASO_VISTA)
 
 
 # --- entrada e saida de jogadores
@@ -269,12 +274,13 @@ func _atender(id: int) -> void:
 	if id in _prontos:
 		return
 	var j := criar_jogador(id, Rede.perfis[id]["nome"], modo.equipe_para(id))
+	modo.entrou(j)
 	var lista := []
 	for o: Jogador in jogadores.values():
 		lista.append([o.id, o.nome, o.equipe, o.tipo_bot])
 	var quebradas := PackedInt32Array()
 	for l in mapa.lampadas:
-		if not l.acesa:
+		if not l.inteira:
 			quebradas.append(l.indice)
 	var abertos := PackedInt32Array()
 	for g in mapa.portoes:
@@ -286,7 +292,7 @@ func _atender(id: int) -> void:
 			apagados.append(c.setor)
 	_prontos.append(id)
 	_situacao.rpc_id(id, lista, quebradas, abertos, apagados, estado, tick)
-	_nasceu.rpc_id(id, j.position, j.giro)
+	_nasceu.rpc_id(id, j.position, j.giro, modo.segundos_loja())
 	_todos(_aviso, ["%s entrou" % j.nome])
 
 
@@ -323,6 +329,7 @@ func _saiu(id: int) -> void:
 	if not sou_host() or not jogadores.has(id):
 		return
 	var nome: String = jogadores[id].nome
+	modo.saiu(jogadores[id])
 	_todos(_partiu, [id])
 	_todos(_aviso, ["%s saiu" % nome])
 
@@ -424,6 +431,7 @@ func _simular(j: Jogador, c: Comando) -> void:
 	j.ultimo_cmd = c.tick
 	j.simular(c)
 	if j.disparou:
+		j.protegido_ate = 0
 		if j.arma.tipo == DadosArma.Tipo.FACA:
 			_resolver_faca(j, c)
 		else:
@@ -658,8 +666,8 @@ func _abriu(i: int) -> void:
 func loja_aberta(j: Jogador) -> bool:
 	if not j.vivo():
 		return false
-	if estado.get("loja", false):
-		return true
+	if estado.get("loja", false) or tick < j.loja_ate:
+		return estado.get("fase") != "fim"
 	return estado.has("loja") and mapa.lojas.any(func(p: Vector3) -> bool: return p.distance_to(j.position) < 3.5)
 
 
@@ -744,13 +752,18 @@ func _nascer(j: Jogador) -> void:
 	j.force_update_transform()
 	if _extras.has(j.id):
 		_extras[j.id]["antes"] = j.position
-	_para(j.id, _nasceu, [j.position, j.giro])
+	var s := modo.segundos_loja()
+	j.loja_ate = tick + roundi(s * 60)
+	modo.nasceu(j)
+	_para(j.id, _nasceu, [j.position, j.giro, s])
 
 
 # --- eventos para quem ve
 
 @rpc("authority", "reliable")
-func _nasceu(_pos: Vector3, giro: float) -> void:
+func _nasceu(_pos: Vector3, giro: float, loja: float) -> void:
+	if eu:
+		eu.loja_ate = tick + roundi(loja * 60)
 	controle.giro = fposmod(giro, TAU)
 	controle.inclinacao = 0
 
@@ -908,6 +921,7 @@ func _process(dt: float) -> void:
 			b.position = j.position
 		b.rotation.y = j.giro
 		b.segurar(j.arma)
+		b.mostrar_nome = j.equipe == eu.equipe or not estado.has("pontos")
 		b.sentir(j.humor, j.vivo())
 		b.animar(dt, x["vel"], j.altura, j.inclinacao, j.vivo(), j.recarga > 0)
 		if agora > x["prox_luz"]:

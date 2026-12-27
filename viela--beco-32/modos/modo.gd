@@ -13,6 +13,24 @@ func iniciar() -> void:
 	pass
 
 
+## Uma pessoa entrou, antes de nascer.
+func entrou(_j: Jogador) -> void:
+	pass
+
+
+func saiu(_j: Jogador) -> void:
+	pass
+
+
+func nasceu(_j: Jogador) -> void:
+	pass
+
+
+## Por quanto tempo a loja fica aberta depois de nascer.
+func segundos_loja() -> float:
+	return 0.0
+
+
 func equipe_para(_id: int) -> int:
 	return 0
 
