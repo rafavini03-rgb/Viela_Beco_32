@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="DadosArma" format=3]
+
+[ext_resource type="Script" path="res://armas/dados_arma.gd" id="1"]
+[ext_resource type="PackedScene" path="res://modelos/pistola.glb" id="2"]
+[ext_resource type="AudioStream" path="res://sons/pistola_tiro.wav" id="3"]
+[ext_resource type="AudioStream" path="res://sons/pistola_recarga.wav" id="4"]
+[ext_resource type="AudioStream" path="res://sons/pistola_seco.wav" id="5"]
+
+[resource]
+script = ExtResource("1")
+nome = "Faísca 9"
+modelo = ExtResource("2")
+dano = 26.0
+multiplicador_cabeca = 2.0
+alcance_cheio = 14.0
+alcance = 60.0
+dano_no_limite = 0.45
+tiros_por_minuto = 360.0
+pente = 12
+reserva = 60
+tempo_recarga = 1.3
+som_tiro = ExtResource("3")
+som_recarga = ExtResource("4")
+som_seco = ExtResource("5")
