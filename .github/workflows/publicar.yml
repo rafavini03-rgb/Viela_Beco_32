@@ -49,16 +49,18 @@ jobs:
           jogo() { timeout "$1" ~/godot/godot --headless --main-pack ../teste.pck -- --sem-ajustes "${@:2}"; }
           T=--roteiro=res://testes
           jogo 120 --treino $T/solo.gd > solo.txt 2>&1 & a=$!
-          jogo 80 --host --modo=livre --porta=25001 $T/rede.gd > host.txt 2>&1 &
+          jogo 80 --host --modo=livre --porta=25001 $T/rede.gd > host.txt 2>&1 & h=$!
           sleep 4
           jogo 70 --entrar=127.0.0.1 --porta=25001 $T/rede.gd > cliente.txt 2>&1 & b=$!
           timeout 120 ~/godot/godot --headless --fixed-fps 60 --main-pack ../teste.pck -- --sem-ajustes --waves $T/waves.gd > waves.txt 2>&1 & c=$!
           timeout 120 ~/godot/godot --headless --fixed-fps 60 --main-pack ../teste.pck -- --sem-ajustes --capture $T/capture.gd > capture.txt 2>&1 & d=$!
+          ok=0; wait $b || ok=1; wait $h || true
+          # So depois do teste acima: a busca de salas usa uma porta fixa, e as duas salas se misturariam
           jogo 150 --host --multi --porta=25301 --nome=Dona --papel=host $T/salas.gd > sala_h.txt 2>&1 & e=$!
           sleep 2
           jogo 145 --toque --multi --sistema-falso=Android --porta=25301 --nome=Ana --papel=a $T/salas.gd > sala_a.txt 2>&1 & f=$!
           jogo 145 --entrar=127.0.0.1 --porta=25301 --nome=Beto --papel=b $T/salas.gd > sala_b.txt 2>&1 & g=$!
-          ok=0; wait $e || ok=1; wait $f || ok=1; wait $g || ok=1; wait $a || ok=1; wait $b || ok=1; wait $c || ok=1; wait $d || ok=1
+          wait $e || ok=1; wait $f || ok=1; wait $g || ok=1; wait $a || ok=1; wait $c || ok=1; wait $d || ok=1
           grep -hE "ok  |FALHA|RESULTADO|HOST" solo.txt host.txt cliente.txt waves.txt capture.txt sala_h.txt sala_a.txt sala_b.txt || true
           if grep -h -A3 "SCRIPT ERROR" solo.txt host.txt cliente.txt waves.txt capture.txt sala_h.txt sala_a.txt sala_b.txt; then ok=1; fi
           exit $ok
