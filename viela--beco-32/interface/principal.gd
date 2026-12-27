@@ -31,6 +31,9 @@ func _ready() -> void:
 	_carregar.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_camada.add_child(_carregar)
 	menu.waves.connect(_jogar_waves)
+	menu.capture.connect(func() -> void:
+		ModoCapture.carreira = {}
+		_jogar_capture())
 	menu.treinar.connect(func() -> void:
 		_modo = ModoLivre
 		Rede.jogar_sozinho()
@@ -43,6 +46,8 @@ func _ready() -> void:
 	var porta := int(Ajustes.arg("porta", str(Ajustes.ler("porta"))))
 	if Ajustes.tem_arg("waves"):
 		_jogar_waves()
+	elif Ajustes.tem_arg("capture"):
+		menu.capture.emit()
 	elif Ajustes.tem_arg("treino"):
 		menu.treinar.emit()
 	elif Ajustes.tem_arg("host"):
@@ -57,6 +62,12 @@ func _ready() -> void:
 
 func _jogar_waves() -> void:
 	_modo = ModoWaves
+	Rede.jogar_sozinho()
+	_abrir()
+
+
+func _jogar_capture() -> void:
+	_modo = ModoCapture
 	Rede.jogar_sozinho()
 	_abrir()
 
@@ -142,8 +153,12 @@ func _voltar(motivo := "") -> void:
 func _process(_dt: float) -> void:
 	if _toque and partida and partida.eu:
 		var ocultos: Array[String] = []
-		if partida.estado.get("modo") != "waves" or partida.portao_perto(partida.eu) == null:
+		var eu := partida.eu
+		var portao: bool = partida.estado.get("modo") == "waves" and partida.portao_perto(eu) != null
+		if not portao and partida.refem_perto(eu) == null and partida.caixa_perto(eu) == null:
 			ocultos.append("usar")
+		if not partida.jogadores.values().any(func(j: Jogador) -> bool: return j.vivo() and j.humor in [Jogador.Humor.SEGUINDO, Jogador.Humor.ESPERANDO]):
+			ocultos.append("ordem")
 		if not partida.loja_aberta(partida.eu):
 			ocultos.append("loja")
 		_toque.esconder(ocultos)
@@ -176,14 +191,17 @@ func _fechar_loja() -> void:
 func _estado() -> void:
 	if partida.estado.get("fase") != "fim" or _fim:
 		return
-	var onda: int = partida.estado["onda"]
-	var recorde: bool = onda > 1 and onda > Ajustes.ler("recorde_waves")
-	if recorde:
-		Ajustes.gravar("recorde_waves", onda)
 	_fechar_loja()
 	partida.controle.ativo = false
 	if _toque:
 		_toque.hide()
+	if partida.estado["modo"] == "capture":
+		_fim_capture(partida.estado)
+		return
+	var onda: int = partida.estado["onda"]
+	var recorde: bool = onda > 1 and onda > Ajustes.ler("recorde_waves")
+	if recorde:
+		Ajustes.gravar("recorde_waves", onda)
 	var v := _caixa("Você caiu na onda %d" % onda)
 	_fim = v.get_parent().get_parent()
 	v.add_child(Estilo.texto("Novo recorde!" if recorde else "Recorde: onda %d" % Ajustes.ler("recorde_waves"), 20, Estilo.LARANJA if recorde else Estilo.FRACO))
@@ -191,6 +209,26 @@ func _estado() -> void:
 	v.add_child(Estilo.botao("Jogar de novo", func() -> void:
 		_voltar()
 		_jogar_waves()))
+	v.add_child(Estilo.botao("Menu", _voltar))
+
+
+func _fim_capture(e: Dictionary) -> void:
+	var venceu: bool = e["venceu"]
+	var v := _caixa(("Resgate %d concluído" if venceu else "Resgate %d falhou") % e["nivel"])
+	_fim = v.get_parent().get_parent()
+	if venceu:
+		if e["nivel"] > Ajustes.ler("recorde_capture"):
+			Ajustes.gravar("recorde_capture", e["nivel"])
+		var s := int((e["acabou"] - e["inicio"]) / 60)
+		v.add_child(Estilo.texto("Reféns: %d de %d   ·   Tempo: %d:%02d" % [e["salvos"], e["total"], s / 60, s % 60], 20))
+		for r: Array in e["resumo"]:
+			v.add_child(Estilo.texto("%s   +R$ %d" % r, 18, Estilo.FRACO))
+		v.add_child(Estilo.texto("Total: R$ %d" % e["ganho"], 22, Estilo.LARANJA))
+	else:
+		v.add_child(Estilo.texto("Nenhum refém se salvou." if partida.eu.vivo() else "Você caiu.", 20))
+	v.add_child(Estilo.botao("Próximo resgate" if venceu else "Tentar de novo", func() -> void:
+		_voltar()
+		_jogar_capture()))
 	v.add_child(Estilo.botao("Menu", _voltar))
 
 

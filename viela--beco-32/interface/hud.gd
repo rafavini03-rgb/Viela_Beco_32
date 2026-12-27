@@ -13,6 +13,9 @@ var _dinheiro := Estilo.texto("", 26, Estilo.LARANJA)
 var _onda := Estilo.texto("", 26)
 var _dica := Estilo.texto("", 20)
 var _luneta := false
+var _alerta := Estilo.texto("", 22)
+var _luz := Estilo.texto("", 16)
+var _marcas: Array = []  # [posicao na tela, texto, cor]
 var _avisos := VBoxContainer.new()
 var _centro := Estilo.texto("", 26)
 var _fps := Estilo.texto("", 15, Estilo.FRACO)
@@ -36,6 +39,7 @@ func _ready() -> void:
 	esq.add_child(_vida)
 	esq.add_child(_colete)
 	esq.add_child(_dinheiro)
+	esq.add_child(_luz)
 	_por(esq, PRESET_TOP_LEFT if toque else PRESET_BOTTOM_LEFT)
 	var dir := VBoxContainer.new()
 	dir.add_theme_constant_override("separation", -6)
@@ -52,13 +56,14 @@ func _ready() -> void:
 	_centro.set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
 	_centro.grow_horizontal = GROW_DIRECTION_BOTH
 	_centro.position.y = 170
-	for l: Label in [_onda, _dica]:
+	for l: Label in [_onda, _dica, _alerta]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		add_child(l)
-		l.set_anchors_and_offsets_preset(PRESET_CENTER_TOP if l == _onda else PRESET_CENTER)
+		l.set_anchors_and_offsets_preset(PRESET_CENTER if l == _dica else PRESET_CENTER_TOP)
 		l.grow_horizontal = GROW_DIRECTION_BOTH
 	_onda.position.y = 96 if toque else 16
 	_dica.position.y += 90
+	_alerta.position.y = _onda.position.y + 36
 	add_child(_fps)
 	_fps.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT, PRESET_MODE_MINSIZE, 14)
 	_fps.grow_horizontal = GROW_DIRECTION_BEGIN
@@ -85,6 +90,7 @@ func atualizar(p: Partida) -> void:
 	_dinheiro.text = "R$ %d" % eu.dinheiro
 	_modo(p)
 	_dica.text = _texto_dica(p)
+	_capture(p)
 	_vida.text = str(ceili(eu.vida))
 	_vida.modulate = Color(1, 0.4, 0.35) if eu.vida <= 30 else Color.WHITE
 	_arma.text = eu.arma.nome
@@ -110,8 +116,8 @@ func atualizar(p: Partida) -> void:
 
 func _modo(p: Partida) -> void:
 	var e := p.estado
-	_onda.visible = e.get("modo") == "waves"
-	if not _onda.visible:
+	_onda.visible = e.get("modo") in ["waves", "capture"]
+	if not _onda.visible or e["modo"] == "capture":
 		return
 	if e["fase"] == "intervalo":
 		var s := maxi(0, ceili((e["ate"] - p.tick) / 60.0))
@@ -122,6 +128,50 @@ func _modo(p: Partida) -> void:
 			_onda.text += "  ·  chefe"
 
 
+func _capture(p: Partida) -> void:
+	_marcas.clear()
+	var e := p.estado
+	var sim: bool = e.get("modo") == "capture" and e["fase"] != "fim" and p.eu.vivo()
+	_alerta.visible = sim
+	_luz.visible = sim
+	if e.get("modo") != "capture":
+		return
+	if e["fase"] == "preparo":
+		_onda.text = "Resgate %d  ·  refém em: %s" % [e["nivel"], ", ".join(e["lugares"])]
+	else:
+		var s := int(((e["acabou"] if e["fase"] == "fim" else p.tick) - e["inicio"]) / 60.0)
+		_onda.text = "Reféns %d de %d  ·  %d:%02d  ·  %s" % [e["salvos"], e["total"], s / 60, s % 60, ", ".join(e["lugares"])]
+	if not sim:
+		return
+	var pior := 0
+	var soltos := false
+	for j: Jogador in p.jogadores.values():
+		if j.id > 0 or not j.vivo():
+			continue
+		if j.refem():
+			if j.humor in [Jogador.Humor.SEGUINDO, Jogador.Humor.ESPERANDO]:
+				soltos = true
+				_marcar(p, j.position + Vector3.UP * 2.2, "refém", Color(0.6, 0.9, 1))
+		else:
+			pior = maxi(pior, j.humor)
+	if soltos:
+		_marcar(p, p.mapa.extracao + Vector3.UP * 1.5, "extração", Color(0.4, 1, 0.6))
+	_alerta.text = ["", "Desconfiaram de algo", "Estão procurando", "Descoberto!"][pior]
+	_alerta.modulate = [Color.WHITE, Color(1, 0.9, 0.3), Color(1, 0.6, 0.2), Color(1, 0.35, 0.3)][pior]
+	var escuro := p.luz_do(p.eu) < 0.42
+	_luz.text = "No escuro" if escuro else "Na luz"
+	_luz.modulate = Color(0.55, 0.65, 1) if escuro else Color(1, 0.85, 0.4)
+
+
+func _marcar(p: Partida, onde: Vector3, texto: String, cor: Color) -> void:
+	var c := p._visao
+	var t := c.unproject_position(onde) * size / Vector2(c.get_viewport().get_visible_rect().size)
+	if c.is_position_behind(onde):
+		t = Vector2(size.x - t.x, size.y)
+	t = t.clamp(Vector2(70, 150), size - Vector2(70, 130))
+	_marcas.append([t, "%s %d m" % [texto, roundi(onde.distance_to(c.global_position))], cor])
+
+
 func _texto_dica(p: Partida) -> String:
 	if not p.eu.vivo():
 		return ""
@@ -130,6 +180,16 @@ func _texto_dica(p: Partida) -> String:
 		var g := p.portao_perto(p.eu)
 		if g:
 			return "%s: abrir %s por R$ %d" % ["USA" if toque else Ajustes.nome_tecla("usar"), p.mapa.zonas[g.zona], g.preco]
+	if p.estado.get("modo") == "capture" and p.estado["fase"] != "fim":
+		var t := "USA" if toque else Ajustes.nome_tecla("usar")
+		var r := p.refem_perto(p.eu)
+		if r:
+			return "%s: %s" % [t, {Jogador.Humor.PRESO: "soltar o refém", Jogador.Humor.SEGUINDO: "mandar esperar"}.get(r.humor, "chamar o refém")]
+		var cx := p.caixa_perto(p.eu)
+		if cx:
+			return "%s: desligar a luz (%s)" % [t, p.mapa.setores[cx.setor]]
+		if not toque and p.loja_aberta(p.eu):
+			return "%s: loja" % Ajustes.nome_tecla("loja")
 	if not toque and p.loja_aberta(p.eu) and p.estado.get("modo") == "waves":
 		return "%s: loja" % Ajustes.nome_tecla("loja") + ("" if p.estado["fase"] != "intervalo" else "   ·   Enter: chamar a onda")
 	return ""
@@ -146,7 +206,9 @@ func avisar(t: String) -> void:
 	_avisos.add_child(l)
 	if _avisos.get_child_count() > 5:
 		_avisos.get_child(0).queue_free()
-	get_tree().create_timer(SEGUNDOS_AVISO).timeout.connect(func() -> void: if is_instance_valid(l): l.queue_free())
+	var some := l.create_tween()
+	some.tween_interval(SEGUNDOS_AVISO)
+	some.tween_callback(l.queue_free)
 
 
 func atirou() -> void:
@@ -186,6 +248,11 @@ func _draw() -> void:
 				draw_arc(c, 90, a - 0.35, a + 0.35, 12, Color(1, 0.25, 0.2, _dano), 7)
 	if _eu == null or not _eu.vivo():
 		return
+	for m: Array in _marcas:
+		draw_circle(m[0], 5, Color(0, 0, 0, 0.6))
+		draw_circle(m[0], 3.5, m[2])
+		draw_string_outline(get_theme_default_font(), m[0] + Vector2(-70, 22), m[1], HORIZONTAL_ALIGNMENT_CENTER, 140, 15, 5, Color(0.03, 0.02, 0.06))
+		draw_string(get_theme_default_font(), m[0] + Vector2(-70, 22), m[1], HORIZONTAL_ALIGNMENT_CENTER, 140, 15, m[2])
 	if _luneta:
 		var r := size.y * 0.42
 		draw_arc(c, r + size.x * 0.5, 0, TAU, 96, Color.BLACK, size.x)

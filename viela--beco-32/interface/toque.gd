@@ -18,6 +18,7 @@ const BOTOES := {
 	"recarregar": [Vector2(0.79, 0.5), 40.0, "RECARGA", Comando.RECARREGAR],
 	"trocar": [Vector2(0.67, 0.68), 38.0, "ARMA", 0],
 	"usar": [Vector2(0.58, 0.72), 40.0, "USA", Comando.USAR],
+	"ordem": [Vector2(0.55, 0.9), 40.0, "REFÉM", Comando.ORDEM],
 	"loja": [Vector2(0.88, 0.1), 34.0, "LOJA", 0],
 	"pausa": [Vector2(0.955, 0.08), 30.0, "II", 0],
 }

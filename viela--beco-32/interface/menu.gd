@@ -3,6 +3,7 @@ extends Control
 ## Menu inicial: treinar, abrir sala, entrar por IP e opcoes.
 
 signal waves
+signal capture
 signal treinar
 signal hospedar(porta: int)
 signal entrar(ip: String, porta: int)
@@ -41,9 +42,16 @@ func _ready() -> void:
 	var nome := _campo(Ajustes.ler("nome"), 16)
 	nome.text_changed.connect(func(t: String) -> void: Ajustes.gravar("nome", t))
 	v.add_child(_linha("Seu nome", nome))
-	_por(v, "Waves: sozinho contra as ondas", func() -> void: waves.emit())
+	var h0 := HBoxContainer.new()
+	v.add_child(h0)
+	for b in [_por(h0, "Waves", func() -> void: waves.emit()), _por(h0, "Capture", func() -> void: capture.emit())]:
+		b.size_flags_horizontal = SIZE_EXPAND_FILL
+	var r: Array = []
 	if Ajustes.ler("recorde_waves") > 0:
-		v.add_child(Estilo.texto("Recorde: onda %d" % Ajustes.ler("recorde_waves"), 16, Estilo.FRACO))
+		r.append("Waves: onda %d" % Ajustes.ler("recorde_waves"))
+	if Ajustes.ler("recorde_capture") > 0:
+		r.append("Capture: resgate %d" % Ajustes.ler("recorde_capture"))
+	v.add_child(Estilo.texto("Recordes  ·  " + "  ·  ".join(r) if r else "Waves: aguente as ondas.  Capture: resgate os reféns.", 16, Estilo.FRACO))
 	_por(v, "Treinar no mapa aberto", func() -> void: treinar.emit())
 	v.add_child(HSeparator.new())
 	var ip := _campo(Ajustes.ler("ultimo_ip"), 64)
