@@ -11,13 +11,54 @@ config_version=5
 [application]
 
 config/name="Viela: Beco 32"
-config/features=PackedStringArray("4.7", "Forward Plus")
+config/version="0.1.0"
+run/main_scene="res://interface/principal.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+boot_splash/bg_color=Color(0.05, 0.04, 0.09, 1)
+boot_splash/show_image=false
 config/icon="res://icon.svg"
+
+[audio]
+
+buses/default_bus_layout=""
+
+[autoload]
+
+Ajustes="*res://nucleo/ajustes.gd"
+Som="*res://som/som.gd"
+Rede="*res://rede/rede.gd"
 
 [display]
 
+window/size/viewport_width=1280
+window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+window/handheld/orientation=4
+
+[importer_defaults]
+
+scene={
+"meshes/create_shadow_meshes": false,
+"meshes/ensure_tangents": false,
+"meshes/generate_lods": false,
+"meshes/light_baking": 0
+}
+texture={
+"compress/mode": 0,
+"detect_3d/compress_to": 0,
+"mipmaps/generate": false
+}
+
+[input_devices]
+
+pointing/emulate_mouse_from_touch=true
+
+[layer_names]
+
+3d_physics/layer_1="mundo"
+3d_physics/layer_2="jogadores"
+3d_physics/layer_3="quebraveis"
 
 [physics]
 
@@ -25,4 +66,38 @@ window/stretch/aspect="expand"
 
 [rendering]
 
-rendering_device/driver.windows="d3d12"
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
+environment/defaults/default_clear_color=Color(0.05, 0.04, 0.09, 1)
+
+[shader_globals]
+
+ps1_grade={
+"type": "vec2",
+"value": Vector2(214, 120)
+}
+ps1_tremor={
+"type": "float",
+"value": 1.0
+}
+ps1_afim={
+"type": "float",
+"value": 0.6
+}
+ps1_neblina_cor={
+"type": "vec3",
+"value": Vector3(0.09, 0.075, 0.15)
+}
+ps1_neblina={
+"type": "vec2",
+"value": Vector2(12, 58)
+}
+clarao_pos={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 1)
+}
+clarao_cor={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
