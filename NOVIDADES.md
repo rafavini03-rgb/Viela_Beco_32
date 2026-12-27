@@ -1,8 +1,9 @@
-O mapa foi polido de ponta a ponta.
+Casas para explorar, portas e luz que apaga.
 
-- Becos e ruas mais sinuosos, do Largo ao Mirante.
-- Chão, mato e árvores em volta da favela, e plantas nos becos, nas lajes e no campinho.
-- As casas ao longe não entram mais uma na outra.
-- A escada à direita do Largo ficou maciça, sem a parede que sumia.
-- O círculo escuro no céu do Mirante sumiu, e serras fecham o horizonte.
-- Para jogar com amigos, todos precisam da 0.4.1.
+- Cinco casas abertas por dentro. A verde leva do beco até a Rua de Cima, e a de tijolo sobe até a laje.
+- As portas abrem quando você corre para elas. Correndo, elas batem e fazem barulho. Andando, quase não se ouve.
+- As caixas de energia funcionam em todos os modos: use para apagar e acender a luz de cada parte do mapa.
+- Subir escadas correndo não trava mais.
+- O varal solto no beco agora está preso, e a mureta do Mirante não bate mais na cabeça.
+- No Capture, os reféns também podem estar dentro das casas.
+- Para jogar com amigos, todos precisam da 0.4.2.
