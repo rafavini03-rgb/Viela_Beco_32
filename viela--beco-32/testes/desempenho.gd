@@ -1,0 +1,19 @@
+extends "res://testes/base.gd"
+## Mede o custo do quadro sem limite de FPS, olhando para o trecho mais cheio do mapa.
+
+
+func _ready() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	var ini := Time.get_ticks_msec()
+	await comecar()
+	print("  luz do mapa e carregamento: %d ms" % (Time.get_ticks_msec() - ini))
+	por(p.eu, Vector3(0, 0.02, 19))
+	for giro: float in [0.0, 0.6, -0.6]:
+		p.controle.giro = giro
+		await ticks(30)
+		var n := Engine.get_frames_drawn()
+		var t := Time.get_ticks_usec()
+		await ticks(180)
+		print("  giro %.1f: %.0f FPS, %d chamadas de desenho, %d mil vertices" % [giro, (Engine.get_frames_drawn() - n) * 1e6 / (Time.get_ticks_usec() - t),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
+	fim()

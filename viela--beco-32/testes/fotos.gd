@@ -1,0 +1,28 @@
+extends Node
+## Roteiro: tira fotos do mapa em pontos fixos. Uso:
+##   --treino --sem-ajustes --roteiro=res://testes/fotos.gd --saida=C:/pasta
+
+const PONTOS := [["largo", Vector3(0, 1.6, 19), 0.0, 0.0], ["vendinha", Vector3(-3, 1.6, 10.5), 60.0, 0.0], ["beco", Vector3(0, 1.6, 7.5), 0.0, 0.1],
+	["escada", Vector3(0.4, 1.6, -1), 0.0, 0.25], ["laje", Vector3(-7, 4.6, 7), -40.0, -0.15], ["alto", Vector3(-6, 4.6, -22), 215.0, 0.0],
+	["leste", Vector3(8, 1.6, 7), 0.0, 0.1], ["casa", Vector3(-2, 1.6, 7), 60.0, 0.0], ["descida", Vector3(0, 4.6, -9), 180.0, -0.3], ["morro", Vector3(3, 4.6, 6), 0.0, 0.2]]
+
+
+func _ready() -> void:
+	var p: Partida = get_parent().partida
+	await p.pronta
+	var saida := Ajustes.arg("saida")
+	await get_tree().create_timer(0.3).timeout
+	var i := 0
+	while i < PONTOS.size():
+		var f: Array = PONTOS[i]
+		p.set_physics_process(false)
+		p.eu.position = f[1] - Vector3(0, 1.62, 0)
+		p._extras[1]["antes"] = p.eu.position
+		p.controle.giro = deg_to_rad(f[2])
+		p.controle.inclinacao = f[3]
+		await get_tree().create_timer(0.25).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [saida, f[0]])
+		i += 1
+	print("FOTOS OK fps=", Engine.get_frames_per_second(), " draws=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+	get_tree().quit()
