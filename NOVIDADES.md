@@ -1,7 +1,8 @@
-Primeira versão jogável, a base do jogo.
+Chegou o modo Waves, para jogar sozinho.
 
-- Trecho do Beco 32 com escadaria, casa, lajes, vendinha e postes que quebram.
-- Pistola Faísca 9, com mira, recuo e recarga.
-- Visual de PS1 com cada efeito ajustável.
-- Teclado e mouse configuráveis. No celular, botões de toque com posição, tamanho e transparência ajustáveis.
-- Teste de conexão entre jogadores por IP e porta, em Wi-Fi local ou Radmin VPN.
+- Ondas cada vez mais difíceis, com seis tipos de inimigo e um chefe a cada 5.
+- Cinco armas novas: faca, submetralhadora, escopeta, fuzil e rifle com luneta.
+- Loja entre as ondas, com armas, munição, curativo, três coletes e três melhorias, só com dinheiro da partida.
+- Mapa completo: Rua de Cima, Campinho e Mirante, abertos com o dinheiro ganho.
+- Os inimigos enxergam menos no escuro. Quebre os postes a seu favor.
+- No treino, o mapa fica todo aberto e a loja liberada.

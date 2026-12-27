@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Viela: Beco 32"
-config/version="0.1.0"
+config/version="0.2.0"
 run/main_scene="res://interface/principal.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/bg_color=Color(0.05, 0.04, 0.09, 1)
@@ -59,6 +59,11 @@ pointing/emulate_mouse_from_touch=true
 3d_physics/layer_1="mundo"
 3d_physics/layer_2="jogadores"
 3d_physics/layer_3="quebraveis"
+
+[navigation]
+
+3d/default_cell_size=0.15
+3d/default_cell_height=0.15
 
 [physics]
 
