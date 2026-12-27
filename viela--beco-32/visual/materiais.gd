@@ -2,6 +2,8 @@ class_name Materiais
 ## Materiais PS1 feitos por codigo, a partir do nome da textura em res://texturas.
 
 const SUPERFICIE := preload("res://visual/superficie.gdshader")
+const FOLHA := preload("res://visual/folha.gdshader")
+const FOLHAS := ["folhas", "alambrado"]
 const BRILHO := preload("res://visual/brilho.gdshader")
 const ACESAS := ["janela_acesa"]
 
@@ -22,7 +24,7 @@ static func do_mapa(nome: String, fundo := false) -> ShaderMaterial:
 
 static func _novo(nome: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = SUPERFICIE
+	m.shader = FOLHA if nome in FOLHAS else SUPERFICIE
 	m.set_shader_parameter("textura", load("res://texturas/%s.png" % nome))
 	if nome in ACESAS:
 		m.set_shader_parameter("emissao", 1.0)

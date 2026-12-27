@@ -1,5 +1,5 @@
 """Texturas de pixel art, geradas por codigo. 32 pixels por metro."""
-import os, struct, zlib
+import math, os, struct, zlib
 import numpy as np
 
 SAIDA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "viela--beco-32", "texturas")
@@ -272,6 +272,65 @@ def camisa():
     salvar("camisa", img)
 
 
+def grama():
+    img = base(64, 64, (74, 98, 54), 8, 70)
+    manchas(img, 22, (52, 74, 40), 0.55, 71, (3, 10)); manchas(img, 8, (110, 82, 54), 0.5, 72, (3, 9))
+    r = rng(73)
+    for _ in range(150):
+        x, y = r.integers(0, 64), r.integers(0, 61)
+        img[y:y + 3, x] = np.array((108, 134, 66)) + r.integers(-16, 17)
+    salvar("grama", img)
+
+
+ATLAS = np.zeros((128, 128, 4))  # todas as folhas em uma imagem, para o jogo desenhar de uma vez
+def no_atlas(img, x, y):
+    ATLAS[y:y + img.shape[0], x:x + img.shape[1]] = img
+
+
+def folhagem(onde, w, h, forma, cores, n, semente, folha=(2, 5)):
+    """Folhas pintadas sobre fundo transparente. forma(x, y) de 0 a 1 diz onde pode haver folha."""
+    r = rng(semente); img = np.zeros((h, w, 4)); img[..., :3] = cores[0]
+    for i in range(n):
+        x, y = r.random(), r.random()
+        if not forma(x, y): continue
+        c = np.array(cores[min(len(cores) - 1, int(len(cores) * i / n))]) + r.integers(-10, 11)
+        a, b = r.integers(folha[0], folha[1], 2); px, py = int(x * w), int(y * h)
+        for dy in range(b):
+            for dx in range(a):
+                X, Y = px + dx, py + dy
+                if X < w and Y < h and r.random() < .85: img[Y, X] = (*(c * (1.1 - .25 * dy / b)), 255)
+    no_atlas(img, *onde)
+
+
+def plantas():
+    verdes = [(34, 56, 32), (48, 82, 40), (70, 112, 50), (104, 146, 62)]
+    folhagem((0, 0), 64, 64, lambda x, y: ((x - .5) / .46) ** 2 + ((y - .48) / .44) ** 2 < 1 - .25 * abs(math.sin(x * 19 + y * 7)), verdes, 900, 80, (3, 7))
+    folhagem((64, 0), 64, 48, lambda x, y: y > .12 + .75 * abs(x - .5) ** 1.5 * 2 + .12 * math.sin(x * 23), verdes, 700, 81, (3, 6))
+    folhagem((0, 64), 32, 64, lambda x, y: y < .5 + .45 * abs(math.sin(x * 11 + 1)), verdes, 420, 82, (2, 5))
+    r = rng(83); img = np.zeros((32, 48, 4)); img[..., :3] = verdes[1]   # mato: laminas que saem do chao
+    for i in range(46):
+        x, inc, alt = r.uniform(3, 45), r.uniform(-.45, .45), int(r.integers(9, 31))
+        c = np.array(verdes[r.integers(1, 4)])
+        for k in range(alt):
+            X = int(x + inc * k * k / alt)
+            if 0 <= X < 48: img[31 - k, X:X + (2 if k < alt * .5 else 1)] = (*(c * (.7 + .5 * k / alt)), 255)
+    no_atlas(img, 64, 48)
+    img = np.zeros((64, 16, 4)); img[..., :3] = verdes[2]   # folha de bananeira
+    for y in range(64):
+        m = 7.5 * min(1, (63 - y) / 12 + .25, y / 14 + .15)
+        for x in range(16):
+            if abs(x - 7.5) < m and not (y % 9 == 0 and abs(x - 7.5) > 2):
+                img[y, x] = (*(np.array(verdes[3 if abs(x - 7.5) < 1 else 2]) * (1 - .12 * (y % 3))), 255)
+    no_atlas(img, 32, 64)
+    salvar("folhas", ATLAS)
+    img = np.zeros((64, 64, 4)); img[..., :3] = (120, 126, 130)   # tela de alambrado
+    for y in range(64):
+        for x in range(64):
+            if (x + y) % 16 == 0 or (x - y) % 16 == 0: img[y, x, 3] = 255
+    img[:2, :, 3] = 255
+    salvar("alambrado", img)
+
+
 def icones():
     img = np.zeros((16, 16, 4))
     for y in range(16):
@@ -283,7 +342,7 @@ def icones():
 
 
 for f in (tijolo, reboco, concreto, cimento, terra, telha, madeira, liso, metal, porta, fachada, placas,
-          prateleira, grafite, rosto, camisa, icones):
+          prateleira, grafite, rosto, camisa, icones, grama, plantas):
     f()
 janela("janela_acesa", (255, 214, 130), 25)
 janela("janela_apagada", (44, 52, 66), 26)

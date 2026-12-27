@@ -25,7 +25,7 @@ var _visivel := true
 
 func _init() -> void:
 	near = 0.03
-	far = 140.0
+	far = 400.0  # alem das serras e da esfera do ceu
 	add_to_group("camera_local")
 	_suporte.scale = Vector3.ONE * ESCALA
 	add_child(_suporte)

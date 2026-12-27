@@ -39,12 +39,12 @@ func _ready() -> void:
 	var pedacos: Array[MeshInstance3D] = []
 	for no in m.get_children():
 		var n := String(no.name)
-		if n.begins_with("Pedaco_") or n == "Fundo":
+		if n.begins_with("Pedaco_") or n.begins_with("Fundo"):
 			var mi := no as MeshInstance3D
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			for i in mi.mesh.get_surface_count():
-				mi.set_surface_override_material(i, Materiais.do_mapa(Materiais.nome_da(mi.mesh, i), n == "Fundo"))
-			if n != "Fundo":
+				mi.set_surface_override_material(i, Materiais.do_mapa(Materiais.nome_da(mi.mesh, i), n.begins_with("Fundo")))
+			if n.begins_with("Pedaco_"):
 				pedacos.append(mi)
 		elif n.begins_with("Lampada_"):
 			var l := Lampada.new()

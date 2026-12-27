@@ -39,6 +39,7 @@ var _tela := TelaPS1.new()
 var _mundo := Node3D.new()
 var _efeitos := Efeitos.new()
 var _visao := Visao.new()
+var _ceu := MeshInstance3D.new()
 var _bonecos := {}
 var _cerebros := {}   # host: id -> Cerebro
 var _proximo_bot := -10
@@ -66,17 +67,16 @@ func _ready() -> void:
 	_visao.position = Vector3(0, 11, 15)
 	_mundo.add_child(_visao)
 	_visao.current = true
-	var ceu := MeshInstance3D.new()
 	var esfera := SphereMesh.new()
-	esfera.radius = 120
-	esfera.height = 240
+	esfera.radius = 300
+	esfera.height = 600
 	esfera.radial_segments = 16
 	esfera.rings = 8
-	ceu.mesh = esfera
+	_ceu.mesh = esfera
 	var mc := ShaderMaterial.new()
 	mc.shader = preload("res://visual/ceu.gdshader")
-	ceu.material_override = mc
-	_mundo.add_child(ceu)
+	_ceu.material_override = mc
+	_mundo.add_child(_ceu)
 	add_child(controle)
 	Rede.jogador_saiu.connect(_saiu)
 	mapa = cena_mapa.instantiate()
@@ -939,6 +939,7 @@ func _process(dt: float) -> void:
 	else:
 		_visao.position = _visao.position.lerp(eu.position + Vector3(0, 0.35, 0), minf(1, dt * 6))
 		_visao.rotation.z = lerpf(_visao.rotation.z, 0.9, minf(1, dt * 5))
+	_ceu.position = _visao.position  # o ceu anda junto, senao a borda dele aparece
 	_visao.mostrar_arma(eu.vivo())
 	if _arma_na_mao != eu.arma:
 		_arma_na_mao = eu.arma

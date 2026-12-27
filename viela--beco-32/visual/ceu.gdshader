@@ -7,7 +7,7 @@ void vertex() { dir = VERTEX; }
 
 void fragment() {
 	vec3 d = normalize(dir);
-	vec3 c = mix(ps1_neblina_cor * 1.5, vec3(0.02, 0.025, 0.07), smoothstep(0.0, 0.55, d.y));
+	vec3 c = mix(ps1_neblina_cor * mix(0.9, 1.5, smoothstep(-0.05, 0.08, d.y)), vec3(0.02, 0.025, 0.07), smoothstep(0.0, 0.55, d.y));
 	vec2 g = vec2(atan(d.x, d.z) * 40.0, d.y * 60.0);
 	vec2 q = floor(g);
 	float r = fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453);
