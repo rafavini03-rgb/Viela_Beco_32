@@ -91,6 +91,10 @@ func _init() -> void:
 	collision_mask = 1  # jogadores nao se empurram: evita erro de previsao
 	floor_snap_length = 0.35
 	floor_max_angle = deg_to_rad(50)
+	# Com estas duas ligadas, raspar na parede subindo uma escada parava o corpo. Aqui as paredes
+	# sao verticais, entao nao ha como subir por elas
+	floor_block_on_wall = false
+	wall_min_slide_angle = 0.0
 	safe_margin = 0.01
 	_forma.radius = RAIO
 	_forma.height = ALTURA
