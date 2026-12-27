@@ -4,7 +4,8 @@ extends Node
 
 const PONTOS := [["largo", Vector3(0, 1.6, 19), 0.0, 0.0], ["vendinha", Vector3(-3, 1.6, 10.5), 60.0, 0.0], ["beco", Vector3(0, 1.6, 7.5), 0.0, 0.1],
 	["escada", Vector3(0.4, 1.6, -1), 0.0, 0.25], ["laje", Vector3(-7, 4.6, 7), -40.0, -0.15], ["alto", Vector3(-6, 4.6, -22), 215.0, 0.0],
-	["leste", Vector3(8, 1.6, 7), 0.0, 0.1], ["casa", Vector3(-2, 1.6, 7), 60.0, 0.0], ["descida", Vector3(0, 4.6, -9), 180.0, -0.3], ["morro", Vector3(3, 4.6, 6), 0.0, 0.2]]
+	["leste", Vector3(8, 1.6, 7), 0.0, 0.1], ["casa", Vector3(-2, 1.6, 7), 60.0, 0.0], ["descida", Vector3(0, 4.6, -9), 180.0, -0.3], ["portao", Vector3(0.6, 4.6, -5), 0.0, 0.05], ["campinho", Vector3(0, 7.6, -31), 0.0, -0.05], ["campo_lado", Vector3(11, 7.6, -40), 90.0, -0.1],
+	["mirante", Vector3(0, 10.6, -65), 180.0, -0.2], ["subida", Vector3(0, 4.6, -21), 0.0, 0.2], ["morro", Vector3(3, 4.6, 6), 0.0, 0.2]]
 
 
 func _ready() -> void:

@@ -47,7 +47,8 @@ jobs:
           jogo 80 --host --porta=25001 $T/rede.gd > host.txt 2>&1 &
           sleep 4
           jogo 70 --entrar=127.0.0.1 --porta=25001 $T/rede.gd > cliente.txt 2>&1 & b=$!
-          ok=0; wait $a || ok=1; wait $b || ok=1
+          timeout 120 ~/godot/godot --headless --fixed-fps 60 --path viela--beco-32 -- --sem-ajustes --waves $T/waves.gd > waves.txt 2>&1 & c=$!
+          ok=0; wait $a || ok=1; wait $b || ok=1; wait $c || ok=1
           grep -hE "ok  |FALHA|RESULTADO|HOST" solo.txt host.txt cliente.txt || true
           if grep -h -A3 "SCRIPT ERROR" solo.txt host.txt cliente.txt; then ok=1; fi
           exit $ok

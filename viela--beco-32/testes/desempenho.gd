@@ -8,6 +8,12 @@ func _ready() -> void:
 	await comecar()
 	print("  luz do mapa e carregamento: %d ms" % (Time.get_ticks_msec() - ini))
 	por(p.eu, Vector3(0, 0.02, 19))
+	if p.modo is ModoWaves:
+		p.modo._ate = 1 << 30
+		p.eu.vida_base = 60000
+		p.eu.vida = 60000
+		for i in 8:
+			p.criar_bot(TiposBot.LISTA[i % 6], Vector3(-4 + i, 0.05, 10), 1).vida = 60000
 	for giro: float in [0.0, 0.6, -0.6]:
 		p.controle.giro = giro
 		await ticks(30)
