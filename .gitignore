@@ -1,0 +1,8 @@
+__pycache__/
+*.keystore
+*.jks
+*.apk
+*.aab
+*.idsig
+saida/
+export_credentials.cfg
