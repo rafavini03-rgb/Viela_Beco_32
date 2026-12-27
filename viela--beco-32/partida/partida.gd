@@ -51,6 +51,7 @@ var _vista := 0.0
 var _ultima_foto := 0
 var _desvio := Vector3.ZERO
 var _sem_foto := 0.0
+var _relogio := 0.0
 
 
 func _ready() -> void:
@@ -115,7 +116,7 @@ func criar_jogador(id: int, nome: String, equipe: int, tipo := -1, onde := Vecto
 	if id != multiplayer.get_unique_id():
 		var b := Boneco.new()
 		_mundo.add_child(b)
-		b.montar(nome if tipo < 0 or j.escala > 1.1 else "", TiposBot.LISTA[tipo].cor if tipo >= 0 else Boneco.CORES[equipe % 3], j.arma, j.escala)
+		b.montar(nome if tipo < 0 or j.escala > 1.1 or TiposBot.LISTA[tipo].refem else "", TiposBot.LISTA[tipo].cor if tipo >= 0 else Boneco.CORES[equipe % 3], j.arma, j.escala)
 		_bonecos[id] = b
 	if sou_host():
 		if onde == Vector3.INF:
@@ -147,6 +148,53 @@ func criar_bot(d: DadosBot, onde: Vector3, equipe: int, vida := 1.0, dano := 1.0
 	return j
 
 
+func cerebros() -> Array:
+	return _cerebros.values()
+
+
+func cerebro_de(j: Jogador) -> Cerebro:
+	return _cerebros.get(j.id)
+
+
+func trocar_cerebro(j: Jogador, c: Cerebro) -> void:
+	_cerebros[j.id] = c
+
+
+## Host: liga ou desliga a energia de um setor para todos.
+func mudar_energia(setor: int, ligada: bool) -> void:
+	_todos(_energia, [setor, ligada])
+
+
+@rpc("authority", "reliable")
+func _energia(setor: int, ligada: bool) -> void:
+	mapa.mudar_energia(setor, ligada)
+
+
+func avisar(texto: String) -> void:
+	_todos(_aviso, [texto])
+
+
+## Refem que da para soltar ou mandar, ao alcance da mao.
+func refem_perto(j: Jogador) -> Jogador:
+	var melhor: Jogador = null
+	var perto := 2.0
+	for o: Jogador in jogadores.values():
+		if o.refem() and o.vivo() and o.humor != Jogador.Humor.SALVO and o.position.distance_to(j.position) < perto:
+			perto = o.position.distance_to(j.position)
+			melhor = o
+	return melhor
+
+
+## Caixa de energia ligada ao alcance da mao.
+func caixa_perto(j: Jogador) -> CaixaEnergia:
+	if estado.get("modo") != "capture":
+		return null
+	for c in mapa.caixas:
+		if c.ligada and c.frente().distance_to(j.position) < 1.5:
+			return c
+	return null
+
+
 func tirar_jogador(id: int) -> void:
 	if jogadores.has(id):
 		_todos(_partiu, [id])
@@ -173,6 +221,7 @@ func contar(d: Dictionary) -> void:
 @rpc("authority", "reliable")
 func _estado(d: Dictionary) -> void:
 	estado = d
+	mapa.mostrar_extracao(d.get("modo") == "capture")
 	estado_mudou.emit()
 
 
@@ -231,19 +280,25 @@ func _atender(id: int) -> void:
 	for g in mapa.portoes:
 		if g.aberto:
 			abertos.append(g.indice)
+	var apagados := PackedInt32Array()
+	for c in mapa.caixas:
+		if not c.ligada:
+			apagados.append(c.setor)
 	_prontos.append(id)
-	_situacao.rpc_id(id, lista, quebradas, abertos, estado, tick)
+	_situacao.rpc_id(id, lista, quebradas, abertos, apagados, estado, tick)
 	_nasceu.rpc_id(id, j.position, j.giro)
 	_todos(_aviso, ["%s entrou" % j.nome])
 
 
 @rpc("authority", "reliable")
-func _situacao(lista: Array, quebradas: PackedInt32Array, abertos: PackedInt32Array, est: Dictionary, tick_host: int) -> void:
+func _situacao(lista: Array, quebradas: PackedInt32Array, abertos: PackedInt32Array, apagados: PackedInt32Array, est: Dictionary, tick_host: int) -> void:
 	for d: Array in lista:
 		criar_jogador(d[0], d[1], d[2], d[3])
 	for i in abertos:
 		mapa.portoes[i].abrir(false)
-	estado = est
+	for i in apagados:
+		mapa.mudar_energia(i, false)
+	_estado(est)
 	for i in quebradas:
 		mapa.quebrar(i)
 	_vista = tick_host - ATRASO_VISTA
@@ -373,11 +428,17 @@ func _simular(j: Jogador, c: Comando) -> void:
 			_resolver_faca(j, c)
 		else:
 			j.ultimo_tiro = tick
+			if j.id > 0:
+				modo.barulho(j.position, Modo.Ruido.TIRO, j.arma.barulho)
 			_resolver_tiro(j, c)
 	var usa := c.tem(Comando.USAR)
 	if usa and not j.usava and j.vivo():
 		_usar(j)
 	j.usava = usa
+	var manda := c.tem(Comando.ORDEM)
+	if manda and not j.mandava and j.vivo():
+		modo.ordem(j)
+	j.mandava = manda
 	if j.comecou_recarga:
 		for p in _prontos:
 			if p != j.id:
@@ -509,6 +570,7 @@ func _resolver_tiro(j: Jogador, c: Comando) -> void:
 			danos[alvo] = [d[0] + j.arma.dano_a(dist) * (j.arma.multiplicador_cabeca if cabeca else 1.0), d[1] or cabeca]
 		elif r["tipo"] == EM_LAMPADA:
 			_todos(_quebrou, [r["lampada"]])
+			modo.barulho(de + dir * dist, Modo.Ruido.LAMPADA)
 	for p in _prontos:
 		if p != j.id:
 			_tiro.rpc_id(p, j.id, pontos, normais, tipos)
@@ -539,7 +601,10 @@ func _resolver_faca(j: Jogador, c: Comando) -> void:
 	if melhor:
 		# O golpe pelas costas e so das pessoas: levar um de um bot que nao se ouviu seria injusto
 		var costas := j.id > 0 and Vector3.FORWARD.rotated(Vector3.UP, melhor.giro).dot(frente) > 0.4
-		_ferir(melhor, j, j.arma.dano * j.mult_dano * (j.arma.multiplicador_costas if costas else 1.0), false)
+		var dano := j.arma.dano * j.mult_dano * (j.arma.multiplicador_costas if costas else 1.0)
+		if j.id > 0 and _cerebros.has(melhor.id) and (_cerebros[melhor.id] as Cerebro).desprevenido():
+			dano = maxf(dano, 400.0)  # eliminacao silenciosa; so o chefe aguenta
+		_ferir(melhor, j, dano, false)
 		if j == eu:
 			Som.em(Som.pegar("impacto_corpo"), melhor.position + Vector3.UP, 2, 20)
 
@@ -563,6 +628,8 @@ func portao_perto(j: Jogador) -> Portao:
 
 
 func _usar(j: Jogador) -> void:
+	if modo.usar(j):
+		return
 	var g := portao_perto(j)
 	if g == null or not modo.usa_portoes():
 		return
@@ -649,6 +716,8 @@ func _ferir(alvo: Jogador, autor: Jogador, dano: float, cabeca: bool) -> void:
 		if alvo.colete_vida <= 0.0:
 			alvo.colete = Catalogo.NADA
 	alvo.vida = maxf(alvo.vida - dano, 0)
+	if alvo.vivo() and _cerebros.has(alvo.id):
+		(_cerebros[alvo.id] as Cerebro).levou(autor)
 	var morreu := not alvo.vivo()
 	_para(alvo.id, _levei, [autor.position if autor else alvo.position])
 	if autor:
@@ -800,6 +869,8 @@ func _passos(j: Jogador, x: Dictionary) -> void:
 	if x["passo"] < (1.5 if v < 4.5 else 2.0) and not pousou:
 		return
 	x["passo"] = 0.0
+	if j.id > 0 and sou_host():
+		modo.barulho(j.position, Modo.Ruido.AGACHADO if j.altura < Jogador.ALTURA - 0.2 else Modo.Ruido.ANDAR if v < 4.5 else Modo.Ruido.CORRER)
 	var q := PhysicsRayQueryParameters3D.create(j.position + Vector3.UP * 0.4, j.position + Vector3.DOWN * 0.6, 1)
 	var r := mapa.get_world_3d().direct_space_state.intersect_ray(q)
 	if r.is_empty():
@@ -823,7 +894,8 @@ func _process(dt: float) -> void:
 		_sem_foto += dt
 		if hud:
 			hud.conexao_ruim(_sem_foto > 1.5)
-	var agora := Time.get_ticks_msec() / 1000.0
+	_relogio += dt
+	var agora := _relogio
 	for id: int in _bonecos:
 		var j: Jogador = jogadores[id]
 		var x: Dictionary = _extras[id]
@@ -836,10 +908,12 @@ func _process(dt: float) -> void:
 			b.position = j.position
 		b.rotation.y = j.giro
 		b.segurar(j.arma)
+		b.sentir(j.humor, j.vivo())
 		b.animar(dt, x["vel"], j.altura, j.inclinacao, j.vivo(), j.recarga > 0)
 		if agora > x["prox_luz"]:
 			x["prox_luz"] = agora + 0.12
 			x["luz"] = mapa.luz_em(b.position + Vector3.UP * 1.1)
+			b.visible = _a_vista(b.position, j)
 		b.iluminar(x["luz"])
 	# Camera: mira do quadro atual, corpo entre os dois ultimos ticks
 	_desvio = _desvio.lerp(Vector3.ZERO, minf(1, dt * 14))
@@ -867,6 +941,18 @@ func _process(dt: float) -> void:
 	controle.freio_mira = _freio() if controle.toque and Ajustes.ler("assistencia") else 1.0
 	if hud:
 		hud.atualizar(self)
+
+
+## Corpos longe e atras de paredes nao sao desenhados: alivia o celular. Olha tambem um pouco
+## a frente de quem anda, para ninguem surgir do nada na esquina.
+func _a_vista(onde: Vector3, j: Jogador) -> bool:
+	var de := _visao.position
+	if onde.distance_to(de) < 10.0:
+		return true
+	var cabeca := onde + Vector3.UP * j.altura * 0.9
+	var lado := (onde - de).cross(Vector3.UP).normalized() * 0.6
+	return mapa.livre(de, cabeca) or mapa.livre(de + eu.velocity * 0.3, cabeca) or mapa.livre(de, onde + j.velocity * 0.3 + Vector3.UP) \
+			or mapa.livre(de, cabeca + lado) or mapa.livre(de, cabeca - lado)
 
 
 ## Cliente: poe o corpo de outro jogador onde ele estava 100 ms atras.

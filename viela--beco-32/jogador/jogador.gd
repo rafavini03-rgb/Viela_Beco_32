@@ -23,6 +23,9 @@ var vida_base := 100.0
 var mult_velocidade := 1.0
 var mult_dano := 1.0
 var dinheiro := 0
+## O que os outros percebem de um bot. Viaja pela rede para os sinais na tela.
+enum Humor { CALMO, SUSPEITA, BUSCA, COMBATE, PRESO, SEGUINDO, ESPERANDO, SALVO }
+var humor := Humor.CALMO
 var arma: DadosArma:
 	get:
 		return Catalogo.ARMAS[armas[lugar]]
@@ -72,6 +75,7 @@ var ultimo_cmd := 0
 var credito := 10.0
 var historico: Array = []  ## [tick, posicao, altura]
 var renasce_em := 0
+var mandava := false
 var ultimo_tiro := -999
 var usava := false
 
@@ -141,6 +145,10 @@ func ticks_recarga() -> int:
 func _peso() -> float:
 	var v := mult_velocidade * (1.0 + _melhoria(DadosMelhoria.Efeito.VELOCIDADE))
 	return v * Catalogo.COLETES[colete].velocidade if colete != Catalogo.NADA else v
+
+
+func refem() -> bool:
+	return humor >= Humor.PRESO
 
 
 func vivo() -> bool:
@@ -294,7 +302,7 @@ func gravar_estado(b: PackedByteArray, em: int) -> void:
 	b.encode_u16(em + 64, abates)
 	b.encode_u16(em + 66, mortes)
 	b.encode_u8(em + 68, equipe)
-	b.encode_u8(em + 69, 0)
+	b.encode_u8(em + 69, humor)
 
 
 ## Copia de volta a parte simulada. Vida fica por conta da Partida.
@@ -331,6 +339,7 @@ func ler_placar(b: PackedByteArray, em: int) -> void:
 	dinheiro = b.decode_u32(em + 60)
 	abates = b.decode_u16(em + 64)
 	mortes = b.decode_u16(em + 66)
+	humor = b.decode_u8(em + 69) as Humor
 
 
 static func ler_pos(b: PackedByteArray, em: int) -> Vector3:

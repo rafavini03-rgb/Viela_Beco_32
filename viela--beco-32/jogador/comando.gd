@@ -2,7 +2,7 @@ class_name Comando
 extends RefCounted
 ## O que o jogador apertou em um tick. So isto viaja do cliente para o host.
 
-enum { PULAR = 1, AGACHAR = 2, CORRER = 4, ATIRAR = 8, MIRAR = 16, RECARREGAR = 32, USAR = 64 }
+enum { PULAR = 1, AGACHAR = 2, CORRER = 4, ATIRAR = 8, MIRAR = 16, RECARREGAR = 32, USAR = 64, ORDEM = 128 }
 const TAMANHO := 16
 
 var tick := 0

@@ -13,6 +13,8 @@ var _fase := 0.0
 var _queda := 0.0
 var _rotulo := Label3D.new()
 var _coice := 0.0
+var _sinal := Label3D.new()
+var _humor := -1
 
 
 func montar(nome: String, cor: Color, arma: DadosArma, tamanho := 1.0) -> void:
@@ -31,6 +33,13 @@ func montar(nome: String, cor: Color, arma: DadosArma, tamanho := 1.0) -> void:
 	_rotulo.position.y = 2.05
 	_rotulo.visibility_range_end = 25.0
 	add_child(_rotulo)
+	_sinal.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_sinal.font_size = 64
+	_sinal.pixel_size = 0.008
+	_sinal.outline_size = 14
+	_sinal.position.y = 2.25
+	_sinal.visibility_range_end = 40.0
+	add_child(_sinal)
 
 
 func segurar(arma: DadosArma) -> void:
@@ -47,6 +56,17 @@ func segurar(arma: DadosArma) -> void:
 	for mao in ["MaoDireita", "MaoEsquerda"]:
 		_arma.get_node(mao).free()
 	_materiais = _materiais_corpo + Materiais.vestir(_arma)
+
+
+## Sinal acima da cabeca: o que o inimigo sabe, ou o que o refem faz.
+func sentir(h: Jogador.Humor, vivo: bool) -> void:
+	_arma.visible = h < Jogador.Humor.PRESO
+	var v := int(h) if vivo else 0
+	if v == _humor:
+		return
+	_humor = v
+	_sinal.text = ["", "?", "?!", "!", "", "", "...", ""][v]
+	_sinal.modulate = [Color.WHITE, Color(1, 0.9, 0.3), Color(1, 0.6, 0.2), Color(1, 0.25, 0.2), Color.WHITE, Color.WHITE, Color(0.6, 0.9, 1), Color.WHITE][v]
 
 
 func boca() -> Vector3:

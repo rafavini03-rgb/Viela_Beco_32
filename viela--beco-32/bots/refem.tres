@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DadosBot" format=3]
+
+[ext_resource type="Script" path="res://bots/dados_bot.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+nome = "Refém"
+cor = Color(0.95, 0.95, 0.9, 1)
+vida = 100.0
+velocidade = 1.02
+arma = 0
+dinheiro = 0
+refem = true

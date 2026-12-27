@@ -134,13 +134,31 @@ func _pensar(tick: int) -> void:
 	_erro = _erro.lerp(Vector2(randfn(0, e), randfn(0, e * 0.6)), 0.5)
 	if randf() < 0.05:
 		_lado = -_lado
+	_rota_para(alvo.position)
+	_destravar(not (vendo and sqrt(melhor) < d.distancia))
+
+
+## Levou um golpe ou tiro de alguem.
+func levou(_autor: Jogador) -> void:
+	pass
+
+
+## Ainda nao sabe que ha alguem ali.
+func desprevenido() -> bool:
+	return false
+
+
+func _rota_para(destino: Vector3) -> void:
 	_refaz -= PENSAR
 	if _refaz <= 0 or _ponto >= _caminho.size():
 		_refaz = 30 + randi() % 20
-		_caminho = partida.mapa.caminho(j.position, alvo.position)
+		_caminho = partida.mapa.caminho(j.position, destino)
 		_ponto = 1
-	# Preso em alguma quina: pula e troca de lado
-	if j.position.distance_to(_antes) < 0.12 and not (vendo and sqrt(melhor) < d.distancia):
+
+
+## Preso em alguma quina: pula e troca de lado.
+func _destravar(andando: bool) -> void:
+	if andando and j.position.distance_to(_antes) < 0.12:
 		_preso += 1
 		if _preso > 5:
 			_preso = 0

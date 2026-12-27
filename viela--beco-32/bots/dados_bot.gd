@@ -33,3 +33,7 @@ extends Resource
 
 @export_group("Recompensa")
 @export var dinheiro := 60
+
+@export_group("Capture")
+## Refém: não luta, e segue quem o soltou.
+@export var refem := false

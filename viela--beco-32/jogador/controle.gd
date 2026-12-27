@@ -85,7 +85,7 @@ func coletar() -> Comando:
 	c.mover = Vector2(Input.get_axis("esquerda", "direita"), Input.get_axis("tras", "frente"))
 	# No toque, o mouse emulado nao pode atirar
 	var teclas := {"pular": Comando.PULAR, "agachar": Comando.AGACHAR, "correr": Comando.CORRER, "recarregar": Comando.RECARREGAR,
-		"atirar": Comando.ATIRAR, "mirar": Comando.MIRAR, "usar": Comando.USAR}
+		"atirar": Comando.ATIRAR, "mirar": Comando.MIRAR, "usar": Comando.USAR, "ordem": Comando.ORDEM}
 	for a: String in teclas:
 		if Input.is_action_pressed(a) and not (toque and Ajustes.tecla(a) < 0):
 			c.botoes |= teclas[a]
