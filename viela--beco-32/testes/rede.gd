@@ -36,7 +36,7 @@ func _host() -> void:
 		if i == 60 * int(Ajustes.arg("cai-em", "999")):
 			print("HOST: fechando de proposito")
 			OS.kill(OS.get_process_id())
-	print("HOST: abates do cliente = ", o.abates if is_instance_valid(o) else -1, ", lampadas quebradas = ", p.mapa.lampadas.filter(func(l: Lampada) -> bool: return not l.acesa).size())
+	print("HOST: abates do cliente = ", o.abates if is_instance_valid(o) else -1, ", lampadas quebradas = ", p.mapa.lampadas.filter(func(l: Lampada) -> bool: return not l.inteira).size())
 	get_tree().quit()
 
 
