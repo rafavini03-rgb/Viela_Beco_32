@@ -51,7 +51,7 @@ func _ready() -> void:
 	amb.environment.background_color = Color(0.05, 0.04, 0.09)
 	_mundo.add_child(amb)
 	_mundo.add_child(_efeitos)
-	_visao.position = Vector3(0, 9, 24)
+	_visao.position = Vector3(0, 11, 15)
 	_mundo.add_child(_visao)
 	_visao.current = true
 	var ceu := MeshInstance3D.new()

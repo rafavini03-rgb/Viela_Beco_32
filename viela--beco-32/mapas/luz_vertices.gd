@@ -4,7 +4,7 @@ extends RefCounted
 ## peso por vertice, com sombra por raio. Quebrar uma lampada so refaz a soma dos pedacos que
 ## ela tocava, sem luz em tempo real e quase sem custo para o celular.
 
-const LIMITE_MS := 14
+const LIMITE_MS := 45  # por quadro, so durante o carregamento
 
 class Superficie:
 	var malha: ArrayMesh

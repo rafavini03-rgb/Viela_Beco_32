@@ -288,3 +288,34 @@ for f in (tijolo, reboco, concreto, cimento, terra, telha, madeira, liso, metal,
 janela("janela_acesa", (255, 214, 130), 25)
 janela("janela_apagada", (44, 52, 66), 26)
 print("TEXTURAS OK", len(os.listdir(SAIDA)))
+
+
+def icone():
+    """Icone do jogo: beco a noite, com escadaria e poste. 64 px ampliado para 512."""
+    img = base(64, 64, (22, 18, 46), 3, 60)
+    r = rng(61)
+    for _ in range(26):
+        img[r.integers(0, 26), r.integers(0, 64)] = (200, 200, 230)
+    for i in range(12):  # morro com janelas
+        x, y = i * 6 - 2, 20 + r.integers(-3, 4)
+        ret(img, x, y, 7, 44, (58 + r.integers(0, 16), 44, 74))
+        for j in range(3):
+            if r.random() < .8: ret(img, x + 2, y + 3 + j * 5, 2, 2, (255, 206, 110))
+    for x in range(22):  # paredes em perspectiva
+        topo = 8 + int(x * .75)
+        img[topo:, x] = np.array((224, 104, 84)) * (0.55 + 0.02 * x)
+        img[topo:, 63 - x] = np.array((236, 164, 70)) * (0.6 + 0.02 * x)
+    for y in range(31, 64):  # escada
+        m = int((63 - y) * .66)
+        c = 150 if (y // 4) % 2 else 92
+        ret(img, m, y, 64 - 2 * m, 1, (c, c * .93, c * .86))
+    ret(img, 40, 15, 14, 2, (30, 28, 34)); ret(img, 36, 14, 6, 4, (255, 240, 180))
+    yy, xx = np.mgrid[0:64, 0:64]
+    d = np.sqrt((xx - 39) ** 2 + (yy - 17) ** 2)
+    img += np.clip(1 - d / 26, 0, 1)[..., None] ** 2 * np.array((120, 84, 24))
+    ret(img, 5, 45, 54, 16, (24, 54, 118)); ret(img, 6, 46, 52, 1, (235, 235, 235)); ret(img, 6, 59, 52, 1, (235, 235, 235))
+    escrever(img, "VIELA", 13, 49, (245, 240, 225), 2)
+    salvar("../icone", np.kron(img, np.ones((8, 8, 1))))
+
+
+icone()
