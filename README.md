@@ -11,8 +11,8 @@ O projeto Godot fica em `viela--beco-32/`. Os geradores de arte e som ficam em `
 | 1. Base | Publicada na 0.1.0, aguardando o retorno do Rafael |
 | 2. Waves | Publicada na 0.2.0, aguardando o retorno do Rafael |
 | 3. Capture | Publicada na 0.3.0, aguardando o retorno do Rafael |
-| 4. Multiplayer | Pronta na 0.4.0, aguardando o retorno do Rafael |
-| 5. Acabamento | A fazer |
+| 4. Multiplayer | Publicada na 0.4.0 |
+| 5. Acabamento | Começou na 0.4.1, com o polimento do mapa. Faltam sons finais, equilíbrio e FPS em celular real |
 
 ## Como testar
 
@@ -22,6 +22,7 @@ O projeto Godot fica em `viela--beco-32/`. Os geradores de arte e som ficam em `
 - **Com amigos:** *Jogar com amigos*. Em um aparelho, *Abrir sala*: o host escolhe modo, meta, tempo e dificuldade e começa. Nos outros, a sala aparece na lista, ou entre pelo IP. Windows com Android pede *Multiplataforma* ligada nos dois lados. Tab ou PLACAR mostra a tabela. O firewall do Windows pode pedir permissão no PC do host.
 - **Toque no PC:** rode com `-- --toque`.
 - **Testes automáticos:** `godot --headless --path viela--beco-32 -- --sem-ajustes --treino --roteiro=res://testes/solo.gd`. Os roteiros `waves.gd` e `capture.gd` usam `--waves` e `--capture` no lugar de `--treino`, e com `--fixed-fps 60` antes do `--` terminam em segundos. `bots_presos.gd` (com `--waves`) procura inimigos presos em quinas. `equilibrio.gd` põe um jogador automático para medir a dificuldade (`--semente=N`). O roteiro `rede.gd` usa dois processos, um com `--host --modo=livre` e outro com `--entrar=127.0.0.1`. `salas.gd` usa três, com `--papel=host`, `a` e `b`. `ferramentas/rede_ruim.py` põe atraso e perda entre eles.
+- **Depois de mudar o mapa:** rode `gerar_mapa.py`, `conferir_mapa.py` e `testes/gerar_navegacao.gd`, nessa ordem. O `conferir_mapa.py` olha de todos os lugares onde dá para pisar e acusa parede vista pelas costas, buraco, faces no mesmo plano, casas atravessadas e parede sem colisão. As medidas em `gerar_mapa.py` são de uma planta reta, e `malha.Torto` curva tudo no fim. Nos roteiros, `lugar(x, y, z)` faz a mesma conta.
 
 ## Onde fica cada coisa
 
