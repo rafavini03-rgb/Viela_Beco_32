@@ -5,6 +5,9 @@ extends Node3D
 
 @export var nome := "Mapa"
 @export var modelo: PackedScene
+@export var navegacao: NavigationMesh
+## Nome de cada zona, na ordem dos numeros usados no modelo.
+@export var zonas: PackedStringArray = []
 @export_group("Luz")
 @export var luz_ambiente := Color(0.15, 0.15, 0.25)
 @export var luz_da_lua := Color(0.12, 0.15, 0.26)
@@ -15,6 +18,9 @@ extends Node3D
 @export var fundo := -15.0
 
 var lampadas: Array[Lampada] = []
+var portoes: Array[Portao] = []
+var lojas: Array[Vector3] = []
+var _bots := {}  # zona -> Array[Vector3]
 var _nascimentos := {}
 var _luz: LuzVertices
 
@@ -39,11 +45,31 @@ func _ready() -> void:
 			l.transform = (no as Node3D).transform
 			lampadas.append(l)
 			add_child(l)
+		elif n.begins_with("Portao_"):
+			var g := Portao.new()
+			g.zona = int(n.get_slice("_", 1))
+			g.preco = int(n.get_slice("_", 2))
+			g.largura = int(n.get_slice("_", 3)) / 10.0
+			g.indice = portoes.size()
+			g.transform = (no as Node3D).transform
+			portoes.append(g)
+			add_child(g)
+		elif n.begins_with("Loja_"):
+			lojas.append((no as Node3D).position)
+		elif n.begins_with("Bot_"):
+			var zn := int(n.get_slice("_", 1))
+			if not _bots.has(zn):
+				_bots[zn] = []
+			_bots[zn].append((no as Node3D).position)
 		elif n.begins_with("Nasce_"):
 			var e := n.get_slice("_", 1)
 			if not _nascimentos.has(e):
 				_nascimentos[e] = []
 			_nascimentos[e].append((no as Node3D).transform)
+	if navegacao:
+		var r := NavigationRegion3D.new()
+		r.navigation_mesh = navegacao
+		add_child(r)
 	_luz = LuzVertices.new(self, pedacos)
 	if som_ambiente:
 		var s := AudioStreamPlayer.new()
@@ -70,6 +96,41 @@ func quebrar(i: int) -> void:
 ## Luz que chega em um ponto. Serve para pintar personagens e, depois, para a visao dos bots.
 func luz_em(p: Vector3) -> Color:
 	return _luz.em(p)
+
+
+func caminho(de: Vector3, ate: Vector3) -> PackedVector3Array:
+	return NavigationServer3D.map_get_path(get_world_3d().navigation_map, de, ate, true)
+
+
+## Nada do cenario entre os dois pontos.
+func livre(de: Vector3, ate: Vector3) -> bool:
+	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(de, ate, 1)).is_empty()
+
+
+func zona_aberta(z: int) -> bool:
+	return z == 0 or portoes.any(func(g: Portao) -> bool: return g.zona == z and g.aberto)
+
+
+## Lugar para um bot chegar: zona aberta, longe e fora da vista dos jogadores.
+func nascimento_bot(pessoas: Array[Jogador]) -> Vector3:
+	var bons: Array = []
+	var reserva := Vector3.ZERO
+	var nota := -1.0
+	for z: int in _bots:
+		if not zona_aberta(z):
+			continue
+		for p: Vector3 in _bots[z]:
+			var perto := INF
+			var visto := false
+			for j in pessoas:
+				perto = minf(perto, p.distance_to(j.position))
+				visto = visto or livre(p + Vector3.UP * 1.4, j.olhos())
+			if perto > nota:
+				nota = perto
+				reserva = p
+			if perto > 9.0 and perto < 45.0 and not visto:
+				bons.append(p)
+	return reserva if bons.is_empty() else bons.pick_random()
 
 
 ## Escolhe o nascimento da equipe que esta mais longe dos outros jogadores.

@@ -3,9 +3,12 @@
 [ext_resource type="Script" path="res://mapas/mapa.gd" id="1"]
 [ext_resource type="PackedScene" path="res://mapas/beco/beco.glb" id="2"]
 [ext_resource type="AudioStream" path="res://sons/ambiente_noite.wav" id="3"]
+[ext_resource type="NavigationMesh" path="res://mapas/beco/navegacao.res" id="4"]
 
 [node name="Beco" type="Node3D"]
 script = ExtResource("1")
 nome = "Beco 32"
 modelo = ExtResource("2")
+navegacao = ExtResource("4")
+zonas = PackedStringArray("Largo", "Rua de Cima", "Campinho", "Mirante")
 som_ambiente = ExtResource("3")
