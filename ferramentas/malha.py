@@ -59,12 +59,13 @@ torto = None  # o mapa troca por um Torto; os modelos ficam retos
 
 
 @contextlib.contextmanager
-def inteiro(x, z):
-    """Tudo o que for feito aqui dentro muda de lugar e gira junto, sem entortar."""
+def inteiro(x, z, eixo="x"):
+    """Tudo o que for feito aqui dentro muda de lugar e gira junto, sem entortar.
+    eixo: acompanha as paredes ao longo de x ou de z, que na curva giram para lados diferentes."""
     if torto is None or torto.solto:
         yield; return
     c = torto.ponto((x, 0, z))
-    g = torto.giro(x, z)
+    g = torto.giro(x, z, eixo)
     torto.solto = ((x, z), (c[0], c[2]), g)
     try: yield
     finally: torto.solto = None
@@ -87,6 +88,8 @@ class Malha:
     def __init__(self, reta=False):
         self.faces = []
         self.reta = reta   # fica fora do entortamento do mapa
+        self.pontas = []   # pontas dos fios, para conferir se estao presas em algo
+        self.fios = set()  # faces que sao fio
 
     def face(self, mat, pts, uvs, tinta=(1, 1, 1)):
         if mat in FOLHAS:
@@ -153,6 +156,8 @@ class Malha:
         """Fio com barriga, feito de duas fitas em cruz. So as pontas seguem o entortamento."""
         if torto and not self.reta:
             a, b = torto.ponto(a), torto.ponto(b)
+        self.pontas += [a, b]
+        self.fios.update(range(len(self.faces), len(self.faces) + 4 * n))
         pts = [tuple(a[k] + (b[k] - a[k]) * i / n - (flecha * 4 * (i / n) * (1 - i / n) if k == 1 else 0) for k in range(3))
                for i in range(n + 1)]
         for p, q in zip(pts, pts[1:]):

@@ -109,6 +109,13 @@ for i in range(5):  # rojao distante: anuncia a onda
     fogos.append((0.12 + i * 0.17 + R.uniform(0, 0.05), filtro(ruido(0.5), 80, 1400) * env(int(SR * 0.5), 0.07)))
 salvar("onda_comeca", somar(1.8, fogos), 0.7)
 salvar("onda_termina", somar(1.2, [(i * 0.13, nota0(f, 0.6, 0.18)) for i, f in enumerate((440, 554, 659, 880))]), 0.45)
+# Porta de casa: rangido curto e trinco; correndo, uma pancada
+rang = np.sign(np.sin(2 * np.pi * np.cumsum(np.linspace(95, 190, int(SR * 0.35)) * (1 + 0.15 * np.sin(2 * np.pi * 11 * t(0.35)))) / SR))
+S1, S2 = np.random.default_rng(5).uniform(-1, 1, int(SR * 0.45)), np.random.default_rng(6).uniform(-1, 1, int(SR * 0.45))
+trinco = lambda f, x: filtro(x[:int(SR * 0.06)], f * 0.6, f * 1.6) * env(int(SR * 0.06), 0.012) * 3
+salvar("porta_abre", somar(0.5, [(0, trinco(1400, S1)), (0.06, filtro(rang, 300, 2200) * np.sin(np.pi * t(0.35) / 0.35) * 0.5)]), 0.5)
+salvar("porta_bate", somar(0.45, [(0, filtro(S1, 70, 900) * env(len(S1), 0.05) * 3 + np.sin(2 * np.pi * 95 * t(0.45)) * env(len(S1), 0.06)),
+                                  (0.13, filtro(S2[:int(SR * 0.3)], 120, 2500) * env(int(SR * 0.3), 0.03) * 1.6)]), 0.85)
 salvar("portao", somar(1.1, [(i * 0.05, clique(R.uniform(600, 1800), 0.03, 0.12) * R.uniform(0.4, 1)) for i in range(16)]), 0.6)
 
 

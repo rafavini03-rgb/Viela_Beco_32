@@ -3,11 +3,12 @@
 Convencao lida pelo mapa.gd:
   Pedaco_*            malha visivel, que recebe a luz dos postes nos vertices
   Fundo_*             morro, mato e casario distante, sem colisao
-  <piso>_N-convcolonly  colisao; o piso escolhe o som do passo
+  <piso>_N-convcolonly  colisao; o piso escolhe o som do passo. Escadas usam -colonly, uma malha so
   Lampada_<tipo>_<setor>_N   lampada quebravel (tipos: poste, tubo, bulbo), ligada a caixa do setor
   Nasce_<A|B|T>_N     nascimento da equipe A, da B ou do boneco de treino
   Bot_<zona>_N        nascimento de bot, usado quando a zona esta aberta
   Portao_<zona>_<preco>_<largura em dm>_N   portao que abre uma zona
+  Porta_<largura em dm>_N   porta de casa, que abre quando alguem anda na direcao dela
   Caixa_<setor>_N     caixa de energia do setor, virada para o sul mais o giro
   Refem_<zona>_N      lugar onde um refem pode estar
   Ronda_<rota>_<N>    pontos de uma ronda, na ordem
@@ -87,9 +88,22 @@ def colisao(piso, x0, x1, y0, y1, z0, z1):
 
 
 def rampa(piso, x0, x1, z_baixo, z_alto, y0, y1, cheia=False):
-    """Colisao de escada: uma rampa lisa. Os degraus sao so visuais. cheia: macica ate o chao."""
-    alt = lambda z: y0 + (y1 - y0) * (z - z_baixo) / (z_alto - z_baixo)
-    prisma(piso, x0, x1, z_alto, z_baixo, (lambda z: y0 - .5) if cheia else (lambda z: alt(z) - .5), alt)
+    """Colisao de escada: uma rampa lisa. Os degraus sao so visuais. cheia: macica ate o chao.
+
+    E uma malha unica, e nao varios prismas: na emenda de dois corpos, quem subia correndo travava."""
+    m = Malha(); L, A = z_baixo - z_alto, y1 - y0; e = .5
+    m.quad("liso", (x0, y0, z_baixo), (x1 - x0, 0, 0), (0, A, -L), celula=99)
+    b0, b1 = (y0 - e, y0 - e) if cheia else (y0 - e, y1 - e)
+    m.quad("liso", (x0, b1, z_alto), (x1 - x0, 0, 0), (0, b0 - b1, L), celula=99)
+    m.quad("liso", (x0, b0, z_baixo), (x1 - x0, 0, 0), (0, y0 - b0, 0), celula=99)
+    m.quad("liso", (x1, b1, z_alto), (x0 - x1, 0, 0), (0, y1 - b1, 0), celula=99)
+    ks = [0.0, *(malha.torto.cortes(z_baixo, z_alto, 2)), 1.0]
+    for x, s in ((x0, 1), (x1, -1)):
+        for a, b in zip(ks, ks[1:]):
+            p = lambda t, u, v: (x, u + (v - u) * t, z_baixo - L * t)
+            m.face("liso", [p(b, b0, b1), p(a, b0, b1), p(a, y0, y1), p(b, y0, y1)][::s], [(0, 0)] * 4)
+    cont["col"] += 1
+    m.objeto(f"{piso}_{cont['col']}-colonly")
 
 
 def bloco(mat, x0, x1, y0, y1, z0, z1, tinta=BRANCO, faces="NSLOC", piso="concreto", **k):
@@ -99,7 +113,7 @@ def bloco(mat, x0, x1, y0, y1, z0, z1, tinta=BRANCO, faces="NSLOC", piso="concre
 
 
 def escada(x0, x1, z0, z1, y0, y1, piso="concreto", lados=""):
-    """Sobe indo para o norte, de z0 ate z1 (z1 < z0). lados: L e O fecham os lados soltos ate o chao."""
+    """Sobe indo para o norte, de z0 ate z1 (z1 < z0). lados: L, O e N fecham os lados soltos ate o chao."""
     n = round((y1 - y0) / .25)
     pz, py = (z0 - z1) / n, (y1 - y0) / n
     for i in range(n):
@@ -108,6 +122,7 @@ def escada(x0, x1, z0, z1, y0, y1, piso="concreto", lados=""):
         M.quad("cimento", (x0, y + py, z), (x1 - x0, 0, 0), (0, 0, -pz), (1.0, 1.0, .96))
         if "L" in lados: M.quad("concreto", (x1, y0, z), (0, 0, -pz), (0, y + py - y0, 0))
         if "O" in lados: M.quad("concreto", (x0, y0, z - pz), (0, 0, pz), (0, y + py - y0, 0))
+    if "N" in lados: M.quad("concreto", (x1, y0, z1), (x0 - x1, 0, 0), (0, y1 - y0 - .2, 0))
     # A rampa comeca meio degrau antes, para o pe ficar perto do degrau desenhado
     rampa(piso, x0, x1, z0, z1, y0, y1, bool(lados))
 
@@ -139,6 +154,12 @@ def setor(x, z):
 def lampada(tipo, x, y, z, giro=0):
     cont["lamp"] += 1
     ponto(f"Lampada_{tipo}_{setor(x, z)}_{cont['lamp']}", (x, y, z), giro)
+
+
+def bulbo(x, z, teto):
+    """Lampada pendurada no teto por um fio."""
+    M.caixa("liso", x - .012, x + .012, teto - .4, teto, z - .012, z + .012, (.15, .15, .16), "NSLO", celula=9)
+    lampada("bulbo", x, teto - .45, z)
 
 
 def cupula(x, z, y, raio):
@@ -209,6 +230,94 @@ def vaso(x, z, y, t=.55):
         touceira("moita", x, z, y + .28, t)
 
 
+# ---------------------------------------------------------------- casas por dentro
+E = .2
+def vao_porta(centro, y=0, larg=1.1): return (centro, larg, y, y + 2.1, True)
+def vao_janela(centro, y=0, larg=1.1): return (centro, larg, y + 1, y + 2, False)
+
+
+def parede(eixo, f0, f1, a0, a1, y0, y1, mat, tinta=BRANCO, vaos=(), pontas=False):
+    """Parede ao longo de x ou z, entre f0 e f1 no outro eixo, com portas e janelas abertas."""
+    def seg(a, b, ya, yb, faces):
+        c = (a, b, ya, yb, f0, f1) if eixo == "x" else (f0, f1, ya, yb, a, b)
+        bloco(mat, *c, tinta, faces)
+    lados, ini, fim = ("NS", "O", "L") if eixo == "x" else ("LO", "N", "S")
+    a = a0
+    for centro, larg, base, topo, eh_porta in sorted(vaos):
+        b0, b1 = centro - larg / 2, centro + larg / 2
+        seg(a, b0, y0, y1, lados + fim + (ini if a > a0 or pontas else ""))
+        if base > y0: seg(b0, b1, y0, base, lados + "C")
+        if topo < y1: seg(b0, b1, topo, y1, lados + "B")
+        if eh_porta:
+            cont["porta"] = cont.get("porta", 0) + 1; m = (f0 + f1) / 2
+            ponto(f"Porta_{round(larg * 10)}_{cont['porta']}", (centro, base, m) if eixo == "x" else (m, base, centro), 0 if eixo == "x" else 90)
+        a = b1
+    seg(a, a1, y0, y1, lados + (ini if a > a0 or pontas else "") + (fim if pontas else ""))
+
+
+def laje(x0, x1, y0, y1, z0, z1, mat="concreto", topo=None, furo=None, faces="CB", tinta=BRANCO):
+    """Piso ou teto, com um furo retangular (x0, x1, z0, z1) para a escada."""
+    if furo is None:
+        bloco(mat, x0, x1, y0, y1, z0, z1, tinta, faces, topo=topo); return
+    a, b, c, d = furo
+    for p0, p1, q0, q1, lado in ((x0, a, z0, z1, ""), (b, x1, z0, z1, ""), (a, b, z0, c, "S"), (a, b, d, z1, "N")):
+        if p1 - p0 > .01 and q1 - q0 > .01: bloco(mat, p0, p1, y0, y1, q0, q1, tinta, faces + lado, topo=topo)
+    for x, lado in ((a, 1), (b, -1)):  # beiradas do furo ao longo de z
+        if x0 + .01 < x < x1 - .01:
+            M.quad(mat, (x, y0, d if lado > 0 else c), (0, 0, (c - d) * lado), (0, y1 - y0, 0), tinta)
+
+
+def casa(x0, x1, y0, y1, z0, z1, mat, tinta=BRANCO, norte=(), sul=(), leste=(), oeste=(), topo="concreto", furo=None, lados="NSL", forro=.2, chao=True):
+    """Casa oca: quatro paredes com vaos, chao e teto. lados: faces de fora que aparecem na beirada do teto."""
+    t = y1 - forro
+    parede("z", x0, x0 + E, z0, z1, y0, t, mat, tinta, oeste, True); parede("z", x1 - E, x1, z0, z1, y0, t, mat, tinta, leste, True)
+    parede("x", z0, z0 + E, x0 + E, x1 - E, y0, t, mat, tinta, norte); parede("x", z1 - E, z1, x0 + E, x1 - E, y0, t, mat, tinta, sul)
+    laje(x0, x1, t, y1, z0, z1, mat, topo, furo, "C" + ("" if furo else lados), tinta)
+    if furo:
+        if "S" in lados: M.quad(mat, (x0, t, z1), (x1 - x0, 0, 0), (0, forro, 0), tinta)
+        if "L" in lados: M.quad(mat, (x1, t, z1), (0, 0, z0 - z1), (0, forro, 0), tinta)
+        if "N" in lados: M.quad(mat, (x1, t, z0), (x0 - x1, 0, 0), (0, forro, 0), tinta)
+    a, b, c, d = furo or (x1 - E, x1 - E, z0 + E, z0 + E)
+    for p0, p1, q0, q1 in ((x0 + E, a, z0 + E, z1 - E), (b, x1 - E, z0 + E, z1 - E), (a, b, z0 + E, c), (a, b, d, z1 - E)):
+        if p1 - p0 > .01 and q1 - q0 > .01: M.quad("concreto", (p0, t, q0), (p1 - p0, 0, 0), (0, 0, q1 - q0), (.9, .88, .84))
+    if not chao: return
+    bloco("cimento", x0 + E, x1 - E, y0 - .5, y0, z0 + E, z1 - E, (.9, .8, .72), "C")
+    for lista, ao_longo, m in ((norte, "x", z0 + E / 2), (sul, "x", z1 - E / 2), (oeste, "z", x0 + E / 2), (leste, "z", x1 - E / 2)):
+        for centro, larg, base, topo_, eh_porta in lista:   # soleira
+            if eh_porta and base == y0:
+                q = (centro - larg / 2, centro + larg / 2, m - E / 2, m + E / 2)
+                bloco("cimento", *(q[:2] if ao_longo == "x" else q[2:]), y0 - .5, y0, *(q[2:] if ao_longo == "x" else q[:2]), (.8, .72, .66), "C")
+
+
+def encosta(x, z, w, p):
+    """O lado comprido do movel acompanha a parede. Avisa se uma ponta dele atravessa a parede."""
+    T = malha.torto; eixo = "z" if p > w else "x"
+    for a, b in ((x + i * w / 2, z + k * p / 2) for i in (-1, 1) for k in (-1, 1)):
+        curvo = T.ponto((x, 0, b) if eixo == "z" else (a, 0, z))
+        with inteiro(x, z, eixo): d = math.dist(curvo, T.ponto((x, 0, b) if eixo == "z" else (a, 0, z)))
+        if d > .1: print("MOVEL TORTO em (%.1f, %.1f): %.2f m fora da linha da parede" % (x, z, d))
+    return inteiro(x, z, eixo)
+
+
+def cama(x, z, y, cor):
+    with encosta(x, z, 1, 1.9):
+        bloco("madeira", x - .5, x + .5, y, y + .32, z - .95, z + .95, piso="madeira", celula=1)
+        bloco("liso", x - .47, x + .47, y + .32, y + .5, z - .92, z + .92, cor, piso="madeira", celula=1)
+        M.caixa("liso", x - .35, x + .35, y + .5, y + .6, z - .85, z - .5, (.95, .95, .92), celula=1)
+
+
+def movel(x, z, y, w, h, p, mat="madeira", cor=BRANCO, piso="madeira"):
+    with encosta(x, z, w, p): bloco(mat, x - w / 2, x + w / 2, y, y + h, z - p / 2, z + p / 2, cor, piso=piso, celula=.8)
+
+
+def sofa(x, z, y, cor, lado=1):
+    """Encosto para o norte com lado 1, para o sul com -1."""
+    with encosta(x, z, 1.8, .8):
+        bloco("liso", x - .9, x + .9, y, y + .42, z - .4, z + .4, cor, piso="madeira", celula=1)
+        a, b = (z - .4, z - .2) if lado > 0 else (z + .2, z + .4)
+        bloco("liso", x - .9, x + .9, y + .42, y + .85, a, b, cor, piso="madeira", celula=1)
+
+
 # ---------------------------------------------------------------- chao
 bloco("terra", -9.2, 9, -.5, 0, 8, 20, faces="C", piso="terra")
 bloco("cimento", -1.25, 1.25, -.5, 0, -2, 8, faces="C")
@@ -222,11 +331,10 @@ bloco("cimento", -9.2, 9, 2.5, 3, -24, -16, faces="C")
 escada(-1.25, 1.25, -2, -8, 0, 3)
 escada(7, 9, 1, -5, 0, 3)
 escada(-9.2, -8, 8, 2, 0, 3)
-escada(5.9, 7, 11.6, 8, 0, 3, lados="LO")   # laje leste, para ninguem ficar la sem ser alcancado
+escada(5.7, 6.8, 11.6, 8, 0, 3, lados="LO")   # laje leste, para ninguem ficar la sem ser alcancado
 bloco("cimento", -9.2, -8, 2.5, 3, 0, 2, faces="C")
 
 # ---------------------------------------------------------------- casa 1, com interior: x -8..-1.25, z 0..8
-E = .2
 R1 = ROSA
 def parede_casa(x0, x1, y0, y1, z0, z1, faces="NSLO"):
     bloco("reboco", x0, x1, y0, y1, z0, z1, R1, faces)
@@ -247,8 +355,8 @@ bloco("madeira", -7.6, -6.2, 0, .75, 5.6, 6.4, piso="madeira", celula=.7)
 bloco("madeira", -3.2, -2.2, 0, 1.0, .25, .75, (.8, .7, .6), piso="madeira", celula=.7)
 bloco("liso", -7.7, -6.9, 0, 1.6, .3, 1.0, (.85, .9, .92), piso="metal", celula=.8)
 painel("grafite", "N", -6.2, 1.0, 4.2, 1.2, .8)
-lampada("bulbo", -5.2, 2.35, 2.2)
-lampada("bulbo", -5.2, 2.35, 6.2)
+bulbo(-5.2, 2.2, 2.8); bulbo(-5.2, 6.2, 2.8)
+ponto("Porta_11_101", (-1.25 - E / 2, 0, 2.55), 90); ponto("Porta_11_102", (-4.05, 0, 8 - E / 2), 0)
 # laje da casa 1: muretas com vao no varal, na prancha e na escada
 for z0, z1 in ((.0, 2.6), (3.8, 8)):
     bloco("tijolo", -1.45, -1.25, 3, 3.85, z0, z1)
@@ -267,34 +375,57 @@ lampada("bulbo", -2.05, 5.3, 4.8)
 bloco("madeira", -5.1, -3.9, 2.92, 3.02, -1.2, .2, faces="NSLOCB", piso="madeira")
 
 # ---------------------------------------------------------------- casa 2: laje na altura da rua de cima
-bloco("tijolo", -8, -1.25, 0, 3, -9, -1, faces="NSL", topo="concreto")
-M.quad("concreto", (-8, 3, -1), (6.75, 0, 0), (0, 0, -8))
+casa(-8, -1.25, 0, 3, -9, -1, "tijolo", sul=[vao_porta(-4.5)], furo=(-7.8, -6.45, -6.7, -3.3), lados="SL")
+escada(-7.8, -6.45, -2.2, -6.7, 0, 3, lados="LN")
+bloco("tijolo", -6.45, -6.35, 0, 2.8, -6.7, -2.2, faces="LONS")
+bloco("tijolo", -6.45, -6.35, 3, 3.6, -6.3, -3.2); bloco("tijolo", -8, -6.45, 3, 3.6, -3.3, -3.2)
+movel(-2.0, -5.0, 0, .8, .75, 1.8); movel(-1.75, -7.9, 0, .5, 1.7, 1.2, cor=(.7, .6, .5)); movel(-4.2, -8.4, 0, 1.6, .9, .6, "liso", (.85, .88, .9), "metal")
+movel(-6.0, -7.9, 0, .9, .9, .9, cor=(.8, .7, .6)); painel("prateleira", "S", -2.9, .9, -8.8, 1.0, 1.4)
+parede("x", -6.05, -5.9, -5.0, -3.2, 0, 2.8, "reboco", CREME, pontas=True)
+bulbo(-3.6, -3.4, 2.8); bulbo(-4.6, -7.4, 2.8)
 bloco("tijolo", -1.45, -1.25, 3, 3.8, -7, -1)
 bloco("tijolo", -8, -5.2, 3, 3.6, -1.2, -1)
 bloco("tijolo", -3.8, -1.45, 3, 3.6, -1.2, -1)
-bloco("tijolo", -6.6, -4.6, 3, 4.1, -5.4, -5.2)
+bloco("tijolo", -6.35, -4.6, 3, 4.1, -5.4, -5.2)
 M.cilindro("liso", -3.0, -4.2, 3, 4.25, .68, CX_AZUL, 8, .58)
 colisao("metal", -3.55, -2.45, 3, 4.25, -4.75, -3.65)
 painel("grafite", "L", -1.25, .4, -.2 - 3.2, 3.2, 1.6)
 
 # ---------------------------------------------------------------- casa 3 e lado oeste de cima
-bloco("reboco", -8, -1.25, 3, 6, -16, -9, AZUL, topo="concreto")
-porta("L", -1.25, 3, -11, AZUL); janela("L", -1.25, 4, -13.5, True)
-janela("N", -5, 4, -16, True); janela("S", -5, 4.2, -9, False); porta("N", -3, 3, -16)
+casa(-8, -1.25, 3, 6, -16, -9, "reboco", AZUL, norte=[vao_porta(-3, 3)], leste=[vao_porta(-11, 3), vao_janela(-13.5, 3)])
+janela("N", -5.6, 4, -16, True); janela("S", -5, 4.2, -9, False)
+parede("x", -12.75, -12.6, -7.8, -4.4, 3, 5.8, "reboco", CREME, pontas=True)
+cama(-7.2, -14.7, 3, (.75, .3, .3)); movel(-5.0, -15.5, 3, 1.2, 1.8, .55, cor=(.75, .65, .55)); movel(-4.8, -13.05, 3, .6, .55, .5)
+sofa(-5.6, -12.1, 3, (.3, .45, .4)); movel(-5.6, -9.5, 3, 1.4, .5, .5); movel(-5.6, -9.45, 3.5, .8, .55, .35, "liso", (.12, .12, .14))
+movel(-2.2, -9.6, 3, 1.0, .9, .6, "liso", (.9, .9, .88), "metal")
+bulbo(-4.6, -11.0, 5.8); bulbo(-5.6, -14.3, 5.8)
 M.cilindro("liso", -6, -12, 6, 7.2, .7, CX_AZUL, 8, .6)
 
 # ---------------------------------------------------------------- casas do lado leste
-bloco("reboco", 1.25, 7, 0, 3, 3, 8, AMAR, topo="concreto")
-porta("O", 1.25, 0, 6.6); janela("O", 1.25, 1.1, 4.4, True); janela("S", 5.4, 1.1, 8, False); janela("N", 4, 1.1, 3, True)
+casa(1.25, 7, 0, 3, 3, 8, "reboco", AMAR, norte=[vao_porta(3)], oeste=[vao_porta(6.6), vao_janela(4.4)], lados="NSLO")
+janela("S", 5.4, 1.1, 8, False); janela("N", 5.3, 1.1, 3, True)
+sofa(5.5, 7.25, 0, (.55, .3, .25), -1); movel(5.3, 3.5, 0, 1.5, .5, .5); movel(5.3, 3.45, .5, .9, .6, .35, "liso", (.12, .12, .14))
+movel(4.0, 5.3, 0, 1.1, .75, .8); movel(6.5, 5.2, 0, .5, 1.8, 1.2, cor=(.8, .7, .6))
+bulbo(4.0, 5.6, 2.8)
 bloco("tijolo", 1.25, 1.45, 3, 3.85, 3.0, 4.2)
 bloco("tijolo", 1.25, 1.45, 3, 3.85, 5.6, 8)
 bloco("tijolo", 1.45, 7, 3, 3.6, 3, 3.2)
 bloco("tijolo", 6.8, 7, 3, 3.6, 3.2, 8)
-bloco("reboco", 1.25, 7, 0, 6.2, -10, 1, VERDE, topo="telha")
-for z in (-1.0, -4.2):
-    janela("O", 1.25, 1.2 if z > -2 else 4.2, z)
-porta("S", 4.5, 0, 1); janela("S", 2.6, 1.1, 1, False); janela("S", 5.6, 4.0, 1, True)
-janela("L", 7, 4.3, -7, True); janela("L", 7, 1.2, -.3 + .3, False); porta("N", 3, 3, -10); janela("N", 5.4, 4, -10, True)
+casa(1.25, 7, 0, 6.2, -10, 1, "reboco", VERDE, norte=[vao_porta(3, 3)], sul=[vao_porta(4.5)], oeste=[vao_janela(-4.2, 3)], topo="telha", lados="NSLO", forro=.4)
+random.random(); janela("O", 1.25, 1.2, -1.0)   # o sorteio a mais mantem as outras casas como eram
+FURO = (5.45, 6.8, -7.0, -3.3)
+laje(1.45, 6.8, 2.8, 3, -9.8, .8, "concreto", "cimento", FURO)
+escada(5.45, 6.8, -2, -7, 0, 3, lados="ON")
+bloco("reboco", 5.35, 5.45, 0, 2.8, -7.0, -2.0, VERDE, "LONS")   # sem ela, a cabeca bate na beirada do teto
+bloco("tijolo", 5.35, 5.45, 3, 3.9, -6.6, -3.2); bloco("tijolo", 5.45, 6.8, 3, 3.9, -3.3, -3.2)
+sofa(2.7, -2.6, 0, (.35, .3, .5)); movel(2.7, .45, 0, 1.4, .5, .5); movel(2.7, .5, .5, .9, .6, .35, "liso", (.12, .12, .14))
+parede("x", -5.15, -5.0, 1.45, 3.6, 0, 2.8, "reboco", CREME, pontas=True)
+movel(1.8, -8.0, 0, .6, .9, 2.0, "liso", (.88, .9, .9), "metal"); movel(3.6, -7.6, 0, .9, .75, 1.3); movel(5.0, -9.4, 0, .8, 1.7, .7, "liso", (.9, .92, .95), "metal")
+cama(2.1, -1.0, 3, (.3, .4, .7)); cama(4.2, -1.0, 3, (.7, .6, .3)); movel(3.15, .4, 3, .6, .55, .5); movel(6.4, -9.2, 3, .7, 1.8, 1.0, cor=(.75, .65, .55))
+movel(2.15, -8.6, 3, .6, .9, 1.4)
+bulbo(3.6, -.9, 2.8); bulbo(3.8, -7.4, 2.8); bulbo(4.0, -2.6, 5.8); bulbo(3.6, -7.6, 5.8)
+janela("S", 2.6, 1.1, 1, False); janela("S", 5.6, 4.0, 1, True)
+janela("L", 7, 4.3, -7, True); janela("L", 7, 1.2, -.3 + .3, False); janela("N", 5.4, 4, -10, True)
 bloco("tijolo", 1.25, 7, 3, 5.8, -16, -12, topo="telha")
 porta("O", 1.25, 3, -14); janela("S", 4, 4, -12, False); janela("N", 5, 4, -16, True); janela("L", 7, 4, -14, True)
 
@@ -366,8 +497,8 @@ for a in range(12):  # circulo central
 for z in (-46.5, -33.5):  # arquibancadas, que servem de cobertura
     for k in range(3):
         bloco("concreto", -4 - k * .0, 4, 6 + k * .4, 6.4 + k * .4, z - .9 + k * .3 if z > -40 else z - .9, z + .9 if z > -40 else z + .9 - k * .3)
-bloco("reboco", -11.4, -8.2, 6, 8.6, -49.6, -47.2, AZUL, topo="telha")   # vestiario
-porta("S", -9.8, 6, -47.2, AZUL)
+casa(-11.4, -8.2, 6, 8.6, -49.6, -47.2, "reboco", AZUL, sul=[vao_porta(-9.8, 6)], topo="telha", lados="NSLO", chao=False)   # vestiario
+movel(-9.8, -49.15, 6, 2.2, .45, .4); bulbo(-9.8, -48.4, 8.4)
 bloco("tijolo", 8.4, 11.4, 6, 7.1, -47.4, -47.2); bloco("tijolo", -11.4, -8.6, 6, 7.1, -34.2, -34)
 # ---------------------------------------------------------------- mirante: x -9..9, z -66..-56, y 9
 escada(-7, -5, -50, -56, 6, 9)
@@ -378,8 +509,8 @@ bloco("tijolo", -12, -7, 6, 13, -56, -50, faces="SLNC"); bloco("tijolo", 7, 12, 
 painel("grafite", "S", 0, 6.4, -50, 4.4, 2.2)
 bloco("cimento", -9, 9, 8.5, 9, -66, -56, faces="C")
 bloco("tijolo", -5, -1.2, 9, 9.9, -50.2, -50); bloco("tijolo", 1.2, 5, 9, 9.9, -50.2, -50)
-for x0, x1 in ((-5.15, -5), (5, 5.15)):
-    bloco("tijolo", x0, x1, 9, 9.7, -55, -50, faces="NSLOCB")
+for x0, x1 in ((-5, -4.85), (4.85, 5)):  # para dentro: por cima da escada, bateria na cabeca de quem sobe
+    bloco("tijolo", x0, x1, 9, 9.7, -55, -50.2, faces="NLOC")
 fachada("L", -66, -56, -9, 9, (CREME, VERDE)); fachada("O", -66, -56, 9, 9, (AZUL, AMAR))
 bloco("concreto", -9, 9, 9, 10.0, -66.3, -66)
 colisao("concreto", -9, 9, 10, 16, -66.3, -66)
@@ -424,7 +555,7 @@ caixote(1.8, 14.0, 0, 1.1); caixote(-2.2, 17.0, 0); caixote(4.4, 14.2, 0, 1.1); 
 caixote(-4.6, -19.2, 3, 1.1); caixote(4.8, -20.5, 3, 1.1); caixote(4.0, -21.3, 3)
 bloco("tijolo", -1.6, 1.6, 3, 4.1, -19.1, -18.9)
 # botijoes, tambor e pneus
-for x, z, y, c in ((1.0, 7.5, 0, (.2, .4, .75)), (-.95, -9.3, 3, (.2, .4, .75)), (8.7, .8 + 1, 0, (.75, .3, .2))):
+for x, z, y, c in ((1.0, 7.5, 0, (.2, .4, .75)), (-.95, -9.3, 3, (.2, .4, .75)), (8.7, 7.3, 0, (.75, .3, .2))):
     with inteiro(x, z):
         M.cilindro("metal", x, z, y, y + .55, .19, c, 8, .16)
         colisao("metal", x - .16, x + .16, y, y + .55, z - .16, z + .16)
@@ -453,7 +584,7 @@ lampada("tubo", -9.8, 8.4, -47.1, 0)
 lampada("tubo", 0, 11.9, -60.85, 0)
 braco(9, 7.4, -27, -.7)
 caixote(-6.5, -36.5, 6, 1.1); caixote(6.4, -44, 6, 1.1); caixote(7.4, -43.6, 6); caixote(-3, -57.5, 9, 1.1)
-for a, b in ((p8, p4), (p8, p6), (p8, p7), (p6, (-5, 9.2, -50)), (p7, p9), (p2, p1), (p1, p3), (p3, p4), (p4, p5), (p1, (9, 6, 10)), (p2, (-9.2, 5.4, 17)), (p4, (-9.2, 8, -20)), (p3, (1.25, 6.1, -5)), (p1, (-1.35, 5.6, 7.9))):
+for a, b in ((p8, p4), (p8, p6), (p8, p7), (p6, (-5, 9.2, -50)), (p7, p9), (p2, p1), (p1, p3), (p3, p4), (p4, p5), (p1, (9, 6, 10)), (p2, (-9.2, 5.4, 17)), (p4, (-9.2, 8, -20)), (p3, (1.25, 6.1, -5)), (p1, (-2.05, 5.7, 4.95))):
     for k in range(2):
         M.fio("liso", (a[0], a[1] - k * .22, a[2]), (b[0], b[1] - k * .22, b[2]), .5 + k * .15)
 
@@ -472,11 +603,11 @@ def varal(a, b, n):
         R.quad("camisa", (x - ux / 2, y - h, z - uz / 2), (ux, 0, uz), (0, h, 0), c, uv=(0, 0, 1, 1))
         R.quad("camisa", (x + ux / 2, y - h, z + uz / 2), (-ux, 0, -uz), (0, h, 0), c, uv=(0, 0, 1, 1))
     M.faces += R.faces
-varal((-1.35, 5.0, 3.2), (1.35, 5.0, 4.9), 4)
+varal((-1.35, 5.0, 2.3), (1.35, 5.0, 6.0), 4)
 varal((-7.4, 4.9, 1.0), (-2.0, 4.9, 1.0), 6)
 varal((2.0, 4.8, 7.4), (6.7, 4.8, 3.6), 5)
 varal((-1.25, 5.7, -12.4), (1.25, 5.6, -12.8), 3)
-for x, z, y0 in ((2.0, 7.4, 3), (6.7, 3.6, 3), (-7.4, 1.0, 3), (-2.0, 1.0, 3)):
+for x, z, y0 in ((2.0, 7.4, 3), (6.7, 3.6, 3), (-7.4, 1.0, 3), (-2.0, 1.0, 3), (-1.35, 2.3, 3.1), (1.35, 6.0, 3.1)):
     M.caixa("metal", x - .03, x + .03, y0, y0 + 1.95, z - .03, z + .03, celula=9)
 
 # antenas
@@ -493,15 +624,15 @@ painel("placa_beco", "S", 2.3, 2.3, 8, 1.2, .6)
 # ---------------------------------------------------------------- mato, vasos e arvores
 for a, b, y, n in (((-9.0, 16.2), (-9.0, 19.8), 0, 5), ((-8.6, 19.8), (8.6, 19.8), 0, 20), ((8.8, 13.4), (8.8, 19.6), 0, 9), ((8.8, 8.4), (8.8, 11.4), 0, 4),
                    ((-7.8, 8.2), (-5.0, 8.2), 0, 5), ((-3.2, 8.2), (-1.6, 8.2), 0, 3), ((1.5, 8.15), (2.4, 8.15), 0, 2), ((4.8, 8.2), (5.8, 8.2), 0, 2),
-                   ((-1.1, 1.2), (-1.1, 7.6), 0, 5), ((1.1, 3.4), (1.1, 7.0), 0, 3), ((-7.8, -.85), (-1.6, -.85), 0, 9), ((-7.8, -.12), (-5.4, -.12), 0, 3),
-                   ((1.6, 2.85), (6.8, 2.85), 0, 5), ((8.85, 3.2), (8.85, 7.8), 0, 5), ((7.2, 7.85), (8.8, 7.85), 0, 3),
+                   ((-1.1, 3.3), (-1.1, 7.6), 0, 4), ((1.1, 3.4), (1.1, 5.8), 0, 3), ((-7.8, -.85), (-5.2, -.85), 0, 4), ((-3.8, -.85), (-1.6, -.85), 0, 3), ((-7.8, -.12), (-5.4, -.12), 0, 3),
+                   ((3.7, 2.85), (6.8, 2.85), 0, 4), ((8.85, 3.2), (8.85, 7.8), 0, 5), ((7.2, 7.85), (8.8, 7.85), 0, 3),
                    ((-9.0, -16.3), (-9.0, -23.8), 3, 7), ((-8.8, -23.85), (-1.8, -23.85), 3, 8), ((1.8, -23.85), (6.8, -23.85), 3, 6), ((8.85, -8), (8.85, -23.5), 3, 12),
                    ((-7.6, -16.15), (-3.8, -16.15), 3, 4), ((1.6, -16.15), (6.6, -16.15), 3, 5),
                    ((-11.85, -34.6), (-11.85, -46.8), 6, 18), ((11.85, -30.4), (11.85, -46.8), 6, 22), ((-11.6, -30.2), (-1.8, -30.2), 6, 12), ((1.8, -30.2), (6.8, -30.2), 6, 7),
                    ((-4.8, -49.85), (-2.6, -49.85), 6, 4), ((2.6, -49.85), (4.8, -49.85), 6, 4), ((7.4, -49.85), (11.6, -49.85), 6, 6),
                    ((-8.8, -65.85), (8.8, -65.85), 9, 24), ((-8.85, -56.4), (-8.85, -65.6), 9, 11), ((8.85, -56.4), (8.85, -65.6), 9, 11), ((-2.4, -63.55), (2.4, -63.55), 9, 5)):
     matos(a, b, y, n)
-for x, z, y in ((-3.0, 1.2, 3), (-7.5, 4.4, 3), (-1.75, 7.5, 3), (6.5, 7.6, 3), (1.75, 3.5, 3), (-1.8, -6.6, 3), (-7.5, -1.6, 3), (-7.4, -5.0, 3), (-5.2, 8.35, 0), (1.55, -11.75, 3), (-8.7, -57.0, 9), (-2.9, -61.6, 9), (2.9, -61.6, 9)):
+for x, z, y in ((-3.0, 1.2, 3), (-7.5, 4.4, 3), (-1.75, 7.5, 3), (4.6, 7.6, 3), (1.75, 3.5, 3), (-1.8, -6.6, 3), (-7.5, -1.6, 3), (-1.9, -8.6, 3), (-5.2, 8.35, 0), (1.55, -11.75, 3), (-8.7, -57.0, 9), (-2.9, -61.6, 9), (2.9, -61.6, 9)):
     vaso(x, z, y, rv.uniform(.45, .7))
 for x, z, y, h in ((-6.4, 18.3, 0, 6.0), (11.1, -45.2, 6, 5.4), (-11.0, -36.0, 6, 5.0), (8.0, -61.8, 9, 5.2), (-8.0, -62.2, 9, 4.8)):
     arvore(x, z, y, h)
@@ -607,13 +738,14 @@ for i, (x, z, g) in enumerate(((0, 18, 0), (5, 17, 20), (-1.5, 13.5, 0), (7, 10,
 for i, (x, z, g) in enumerate(((0, -22, 180), (-6, -21, 200), (6.5, -18, 180), (-3, -17.6, 180))):
     ponto(f"Nasce_B_{i}", (x, 3.05, z), g)
 ponto("Nasce_T_0", (0, .05, 9.6), 180)
-for zona, lista in enumerate((((8, 0, 19), (-8, 0, 19), (-6.5, 0, -.5), (8, 0, 2.5), (-6, 3, -7.5)),
-                              ((-8, 3, -23), (8, 3, -23), (0, 3, -15), (4, 3, -11), (-8, 3, -17)),
+for zona, lista in enumerate((((8, 0, 19), (-8, 0, 19), (-6.5, 0, -.5), (8, 0, 2.5), (-6, 3, -7.5), (-3, 0, -7.4), (4.4, 3, -8.8)),
+                              ((-8, 3, -23), (8, 3, -23), (0, 3, -15), (4, 3, -11), (-8, 3, -17), (-3.2, 3, -14.8)),
                               ((-11, 6, -45.5), (11, 6, -49), (-11, 6, -31), (11, 6, -31), (0, 6, -49)),
                               ((-8, 9, -65), (8, 9, -65), (0, 9, -65)))):
     for i, p in enumerate(lista):
         ponto(f"Bot_{zona}_{i}", (p[0], p[1] + .05, p[2]))
 ponto("Portao_1_750_25_0", (0, 3, -9.7)); ponto("Portao_1_750_20_1", (8, 3, -5.6))
+ponto("Portao_1_750_11_6", (3, 3, -9.88))
 ponto("Portao_2_1250_30_2", (0, 3, -23.7)); ponto("Portao_2_1250_20_3", (8, 3, -23.7))
 ponto("Portao_3_2000_20_4", (-6, 6, -49.7)); ponto("Portao_3_2000_20_5", (6, 6, -49.7))
 ponto("Loja_0", (-6.8, 0, 13.5))
@@ -621,11 +753,12 @@ ponto("Loja_0", (-6.8, 0, 13.5))
 for i, (x, y, z, g) in enumerate(((8.98, 1.35, 12.2, -90), (-6.6, 1.35, 8.02, 0), (1.23, 1.35, .3, -90), (-1.23, 4.35, -14.9, 90),
                                   (-8.7, 7.35, -47.18, 0), (2.62, 10.35, -62.2, 90))):
     ponto(f"Caixa_{i}_0", (x, y, z), g)
-for i, (zona, x, y, z) in enumerate(((2, 10.4, 6, -48.8), (2, -10.2, 6, -32.4), (3, 0, 9, -64.8), (1, -8.3, 3, -22.9), (3, 7.6, 9, -57.4))):
+for i, (zona, x, y, z) in enumerate(((2, 10.4, 6, -48.8), (2, -10.2, 6, -32.4), (3, 0, 9, -64.8), (1, -8.3, 3, -22.9), (3, 7.6, 9, -57.4),
+                                       (1, -6.2, 3, -14.4), (1, 4.6, 3, -8.6), (2, -9.0, 6, -48.3))):
     ponto(f"Refem_{zona}_{i}", (x, y + .05, z), 0)
-for r, pts in enumerate((((0, 0, 5), (0, 0, .5), (7.9, 0, 2), (7.9, 0, 5.5), (4, 0, 2)),
-                         ((0, 3, -12), (7.9, 3, -11), (7.9, 3, -20), (-6, 3, -20.5), (0, 3, -17)),
-                         ((-4.5, 3, 2.2), (-4.5, 3, -3), (-2.2, 3, -7.8), (-2.4, 3, 6)),
+for r, pts in enumerate((((0, 0, 5), (3.2, 0, 6.4), (3, 0, 2), (4.5, 0, -1.6), (7.9, 0, 2), (7.9, 0, 5.5), (0, 0, .5)),
+                         ((0, 3, -12), (7.9, 3, -11), (7.9, 3, -20), (-6, 3, -20.5), (-3, 3, -14.6), (-3, 3, -10.6)),
+                         ((-4.5, 3, 2.2), (-4.5, 3, -3), (-2.2, 3, -7.8), (-4.6, 0, -4), (-2.4, 3, 6)),
                          ((-8, 6, -38), (8, 6, -38), (8, 6, -46), (-6, 6, -46)),
                          ((0, 6, -32), (-10.4, 6, -36.5), (0, 6, -49), (10.4, 6, -41)),
                          ((-6.5, 9, -58), (6.5, 9, -58), (6.5, 9, -64.5), (-6.5, 9, -64.5)),
@@ -634,6 +767,13 @@ for r, pts in enumerate((((0, 0, 5), (0, 0, .5), (7.9, 0, 2), (7.9, 0, 5.5), (4,
     for i, (x, y, z) in enumerate(pts):
         ponto(f"Ronda_{r}_{i}", (x, y + .05, z), 0)
 ponto("Extracao_0", (0, .02, 17.6))
+# cada ponta de fio tem que encostar em alguma coisa que nao seja fio
+from mathutils.bvhtree import BVHTree
+firmes = [f[1] for i, f in enumerate(M.faces) if i not in M.fios and f[0] != "camisa"]
+arv = BVHTree.FromPolygons([p for f in firmes for p in f], [tuple(range(k, k + len(f))) for f, k in zip(firmes, __import__("itertools").accumulate([0] + [len(f) for f in firmes]))])
+for p in M.pontas:
+    perto = arv.find_nearest(p)[3]
+    if perto > .16: print("FIO SOLTO em (%.2f, %.2f, %.2f), a %.2f m de tudo" % (*p, perto))
 print("FACES", len(M.faces), "PEDACOS", len(pedacos), "COLISOES", cont["col"], "LAMPADAS", cont["lamp"])
 exportar("mapas/beco/beco.glb")
 T = malha.torto

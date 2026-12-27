@@ -6,6 +6,7 @@
   dentro     casas do fundo que se atravessam
   fantasma   parede desenhada sem colisao
   invisivel  colisao sem nada desenhado
+  solto      objeto no ar, sem encostar em nada
 
     blender -b --factory-startup --python conferir_mapa.py [-- outro.glb]
 """
@@ -31,6 +32,8 @@ for o in bpy.data.objects:
     destino = col if "colonly" in n else vis
     me = o.data; me.calc_loop_triangles()
     P = [gd(o.matrix_world @ v.co) for v in me.vertices]
+    if n.split("-")[-1].startswith("colonly"):
+        col += [(*[P[i] for i in t.vertices], "", n) for t in me.loop_triangles]; continue
     if destino is col:   # o jogo usa o casco convexo dos pontos
         import bmesh
         bm = bmesh.new()
@@ -86,7 +89,7 @@ print("LUGARES", len(olhos), "x %.0f..%.0f z %.0f..%.0f" % (min(o.x for o in olh
 fora = [o for o in olhos if o.y < -1]
 if fora: print("FALHA queda para fora do mapa perto de", fora[0])
 
-achados = {k: collections.Counter() for k in ("avesso", "vazio", "briga", "dentro", "fantasma", "invisivel")}
+achados = {k: collections.Counter() for k in ("avesso", "vazio", "briga", "dentro", "fantasma", "invisivel", "solto")}
 exemplo = {}
 def anota(tipo, p, texto, olho=None):
     ch = (round(p.x / 2) * 2, round(p.y / 2) * 2, round(p.z / 2) * 2, texto)
@@ -174,6 +177,24 @@ if fundo:
             a, b = cx[i], cx[j]
             if min(a[1], b[1]) - max(a[0], b[0]) > .05 and min(a[3], b[3]) - max(a[2], b[2]) > .05:
                 anota("dentro", Vector((a[0], 0, a[2])), "")
+# ------------------------------------------------ pecas que nao tocam em nada que chegue ao chao
+perto_ = [i for i, t in enumerate(vis) if not t[4].startswith("Fundo")]
+grupo = {i: i for i in perto_}
+def chefe(i):
+    while grupo[i] != i: grupo[i] = grupo[grupo[i]]; i = grupo[i]
+    return i
+for i in perto_:
+    t = vis[i]
+    for p in (*t[:3], (t[0] + t[1]) / 2, (t[1] + t[2]) / 2, (t[2] + t[0]) / 2):
+        for q, m, j, d in V.find_nearest_range(p, .075):
+            if j in grupo: grupo[chefe(i)] = chefe(j)
+for i, j in V.overlap(V):
+    if i in grupo and j in grupo: grupo[chefe(i)] = chefe(j)
+juntos = collections.defaultdict(list)
+for i in perto_: juntos[chefe(i)].append(i)
+chao = max(juntos.values(), key=len)
+for L in juntos.values():
+    if L is not chao: anota("solto", vis[L[0]][0], vis[L[0]][3])
 total = 0
 for tipo, c in achados.items():
     for ch in [k for k, n in c.items() if n < 3 and tipo in ("avesso", "vazio")]: del c[ch]   # 1 ou 2 raios em 290 mil: fresta de arredondamento
