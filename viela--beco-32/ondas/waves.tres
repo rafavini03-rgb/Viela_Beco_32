@@ -1,7 +1,7 @@
-[gd_resource type="Resource" script_class="DadosOndas" format=3]
+[gd_resource type="Resource" script_class="DadosOndas" format=3 uid="uid://cc1olsal60mnm"]
 
-[ext_resource type="Script" path="res://ondas/dados_ondas.gd" id="1"]
-[ext_resource type="Script" path="res://ondas/entrada_onda.gd" id="2"]
+[ext_resource type="Script" uid="uid://ej4igf475b0" path="res://ondas/dados_ondas.gd" id="1"]
+[ext_resource type="Script" uid="uid://du3kuvip2ipx6" path="res://ondas/entrada_onda.gd" id="2"]
 [ext_resource type="Resource" path="res://bots/chefe.tres" id="3"]
 [ext_resource type="Resource" path="res://bots/correria.tres" id="b0"]
 [ext_resource type="Resource" path="res://bots/capanga.tres" id="b1"]
@@ -13,13 +13,11 @@
 [sub_resource type="Resource" id="e0"]
 script = ExtResource("2")
 bot = ExtResource("b0")
-desde = 1
 peso = 3.0
 
 [sub_resource type="Resource" id="e1"]
 script = ExtResource("2")
 bot = ExtResource("b1")
-desde = 1
 peso = 4.0
 
 [sub_resource type="Resource" id="e2"]
@@ -44,7 +42,6 @@ peso = 2.5
 script = ExtResource("2")
 bot = ExtResource("b5")
 desde = 7
-peso = 1.0
 
 [resource]
 script = ExtResource("1")

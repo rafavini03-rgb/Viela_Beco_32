@@ -1,11 +1,11 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://p7124ddbqciw"]
 
-[ext_resource type="Script" path="res://mapas/mapa.gd" id="1"]
-[ext_resource type="PackedScene" path="res://mapas/beco/beco.glb" id="2"]
-[ext_resource type="AudioStream" path="res://sons/ambiente_noite.wav" id="3"]
+[ext_resource type="Script" uid="uid://ky247ltwtln8" path="res://mapas/mapa.gd" id="1"]
+[ext_resource type="PackedScene" uid="uid://6pgisb4q0vae" path="res://mapas/beco/beco.glb" id="2"]
+[ext_resource type="AudioStream" uid="uid://jlmmxww1kmxh" path="res://sons/ambiente_noite.wav" id="3"]
 [ext_resource type="NavigationMesh" path="res://mapas/beco/navegacao.res" id="4"]
 
-[node name="Beco" type="Node3D"]
+[node name="Beco" type="Node3D" unique_id=584137351]
 script = ExtResource("1")
 nome = "Beco 32"
 modelo = ExtResource("2")
