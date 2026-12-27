@@ -11,4 +11,5 @@ nome = "Beco 32"
 modelo = ExtResource("2")
 navegacao = ExtResource("4")
 zonas = PackedStringArray("Largo", "Rua de Cima", "Campinho", "Mirante")
+setores = PackedStringArray("Largo", "casa rosa", "beco", "Rua de Cima", "Campinho", "Mirante")
 som_ambiente = ExtResource("3")

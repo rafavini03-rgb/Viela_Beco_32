@@ -173,4 +173,6 @@ for i in range(64):
         radio.append((i * passo, filtro(ruido(0.05), 2000) * env(int(SR * 0.05), 0.012) * 0.6))
 y += filtro(somar(D, radio), 300, 900, True) * 0.055
 salvar("ambiente_noite", y, 0.6, False)
+salvar("energia_cai", somar(1.0, [(0, clique(900, 0.03, 0.12)), (0.03, np.sin(2 * np.pi * np.cumsum(np.linspace(120, 35, int(SR * 0.9))) / SR) * env(int(SR * 0.9), 0.3))]), 0.7)
+salvar("energia_volta", somar(0.7, [(0, clique(1300, 0.03, 0.12)), (0.05, np.sign(np.sin(2 * np.pi * 120 * t(0.6))) * env(int(SR * 0.6), 0.12) * 0.4)]), 0.6)
 print("SONS OK", len(os.listdir(SAIDA)))

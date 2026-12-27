@@ -4,10 +4,14 @@ Convencao lida pelo mapa.gd:
   Pedaco_*            malha visivel, que recebe a luz dos postes nos vertices
   Fundo               casario distante, sem colisao
   <piso>_N-convcolonly  colisao; o piso escolhe o som do passo
-  Lampada_<tipo>_N    lampada quebravel (tipos: poste, tubo, bulbo)
+  Lampada_<tipo>_<setor>_N   lampada quebravel (tipos: poste, tubo, bulbo), ligada a caixa do setor
   Nasce_<A|B|T>_N     nascimento da equipe A, da B ou do boneco de treino
   Bot_<zona>_N        nascimento de bot, usado quando a zona esta aberta
   Portao_<zona>_<preco>_<largura em dm>_N   portao que abre uma zona
+  Caixa_<setor>_N     caixa de energia do setor, virada para o sul mais o giro
+  Refem_<zona>_N      lugar onde um refem pode estar
+  Ronda_<rota>_<N>    pontos de uma ronda, na ordem
+  Extracao_N          para onde levar os refens
   Loja_N              lugar onde a loja funciona a qualquer hora
 """
 import math, os, random, sys
@@ -78,9 +82,16 @@ def porta(lado, x, y, z, tinta=BRANCO):
     painel("porta", lado, x, y, z, 1, 2.05, tinta)
 
 
+def setor(x, z):
+    """Parte da rede eletrica: 0 Largo, 1 casa, 2 beco, 3 Rua de Cima, 4 Campinho, 5 Mirante."""
+    if z > 8: return 0
+    if z > -5: return 1 if x < -1.25 else 2
+    return 3 if z > -24 else 4 if z > -50 else 5
+
+
 def lampada(tipo, x, y, z, giro=0):
     cont["lamp"] += 1
-    ponto(f"Lampada_{tipo}_{cont['lamp']}", (x, y, z), giro)
+    ponto(f"Lampada_{tipo}_{setor(x, z)}_{cont['lamp']}", (x, y, z), giro)
 
 
 def poste(x, z, y, dx, dz):
@@ -398,5 +409,22 @@ ponto("Portao_1_750_25_0", (0, 3, -9.7)); ponto("Portao_1_750_20_1", (8, 3, -5.6
 ponto("Portao_2_1250_30_2", (0, 3, -23.7)); ponto("Portao_2_1250_20_3", (8, 3, -23.7))
 ponto("Portao_3_2000_20_4", (-6, 6, -49.7)); ponto("Portao_3_2000_20_5", (6, 6, -49.7))
 ponto("Loja_0", (-6.8, 0, 13.5))
+# Capture. Giro 0 olha para o sul, 90 para o leste, -90 para o oeste
+for i, (x, y, z, g) in enumerate(((8.98, 1.35, 12.2, -90), (-6.6, 1.35, 8.02, 0), (1.23, 1.35, .3, -90), (-1.23, 4.35, -14.9, 90),
+                                  (-8.7, 7.35, -47.18, 0), (2.62, 10.35, -62.2, 90))):
+    ponto(f"Caixa_{i}_0", (x, y, z), g)
+for i, (zona, x, y, z) in enumerate(((2, 10.4, 6, -48.8), (2, -10.2, 6, -32.4), (3, 0, 9, -64.8), (1, -8.3, 3, -22.9), (3, 7.6, 9, -57.4))):
+    ponto(f"Refem_{zona}_{i}", (x, y + .05, z), 0)
+for r, pts in enumerate((((0, 0, 5), (0, 0, .5), (7.9, 0, 2), (7.9, 0, 5.5), (4, 0, 2)),
+                         ((0, 3, -12), (7.9, 3, -11), (7.9, 3, -20), (-6, 3, -20.5), (0, 3, -17)),
+                         ((-4.5, 3, 2.2), (-4.5, 3, -3), (-2.2, 3, -7.8), (-2.4, 3, 6)),
+                         ((-8, 6, -38), (8, 6, -38), (8, 6, -46), (-6, 6, -46)),
+                         ((0, 6, -32), (-10.4, 6, -36.5), (0, 6, -49), (10.4, 6, -41)),
+                         ((-6.5, 9, -58), (6.5, 9, -58), (6.5, 9, -64.5), (-6.5, 9, -64.5)),
+                         ((6, 6, -48.2), (6, 9, -57.2), (-6, 9, -57.2), (-6, 6, -48.2)),
+                         ((8, 3, -22), (0, 3, -22), (0, 6, -31.5), (8, 6, -31.5)))):
+    for i, (x, y, z) in enumerate(pts):
+        ponto(f"Ronda_{r}_{i}", (x, y + .05, z), 0)
+ponto("Extracao_0", (0, .02, 17.6))
 print("FACES", len(M.faces), "PEDACOS", len(pedacos), "COLISOES", cont["col"], "LAMPADAS", cont["lamp"])
 exportar("mapas/beco/beco.glb")

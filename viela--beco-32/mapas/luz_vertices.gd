@@ -132,10 +132,10 @@ func _somar(n: int) -> void:
 		_nos[n].set_surface_override_material(u, s.material)
 
 
-func apagou(indice: int) -> void:
+func mudou(indices: Array[int]) -> void:
 	for n in _sup.size():
 		for s: Superficie in _sup[n]:
-			if s.pesos.has(indice):
+			if indices.any(func(i: int) -> bool: return s.pesos.has(i)):
 				_somar(n)
 				break
 

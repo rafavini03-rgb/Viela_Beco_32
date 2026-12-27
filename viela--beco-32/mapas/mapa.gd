@@ -7,7 +7,10 @@ extends Node3D
 @export var modelo: PackedScene
 @export var navegacao: NavigationMesh
 ## Nome de cada zona, na ordem dos numeros usados no modelo.
-@export var zonas: PackedStringArray = []
+@export var zonas: PackedStringArray = PackedStringArray()
+## Nome de cada setor da rede eletrica.
+## O valor inicial nao pode ser []: com ele, o Godot 4.7.2 perde a lista ao exportar a cena.
+@export var setores: PackedStringArray = PackedStringArray()
 @export_group("Luz")
 @export var luz_ambiente := Color(0.15, 0.15, 0.25)
 @export var luz_da_lua := Color(0.12, 0.15, 0.26)
@@ -20,6 +23,11 @@ extends Node3D
 var lampadas: Array[Lampada] = []
 var portoes: Array[Portao] = []
 var lojas: Array[Vector3] = []
+var caixas: Array[CaixaEnergia] = []  # na ordem dos setores
+var refens: Array = []   # [zona, Vector3]
+var rondas := {}         # rota -> Array[Vector3]
+var extracao := Vector3.ZERO
+var _anel: MeshInstance3D
 var _bots := {}  # zona -> Array[Vector3]
 var _nascimentos := {}
 var _luz: LuzVertices
@@ -41,6 +49,7 @@ func _ready() -> void:
 		elif n.begins_with("Lampada_"):
 			var l := Lampada.new()
 			l.tipo = n.get_slice("_", 1)
+			l.setor = int(n.get_slice("_", 2))
 			l.indice = lampadas.size()
 			l.transform = (no as Node3D).transform
 			lampadas.append(l)
@@ -54,6 +63,21 @@ func _ready() -> void:
 			g.transform = (no as Node3D).transform
 			portoes.append(g)
 			add_child(g)
+		elif n.begins_with("Caixa_"):
+			var cx := CaixaEnergia.new()
+			cx.setor = int(n.get_slice("_", 1))
+			cx.transform = (no as Node3D).transform
+			caixas.append(cx)
+			add_child(cx)
+		elif n.begins_with("Refem_"):
+			refens.append([int(n.get_slice("_", 1)), (no as Node3D).position])
+		elif n.begins_with("Ronda_"):
+			var rota := int(n.get_slice("_", 1))
+			if not rondas.has(rota):
+				rondas[rota] = []
+			rondas[rota].append((no as Node3D).position)
+		elif n.begins_with("Extracao_"):
+			extracao = (no as Node3D).position
 		elif n.begins_with("Loja_"):
 			lojas.append((no as Node3D).position)
 		elif n.begins_with("Bot_"):
@@ -66,6 +90,7 @@ func _ready() -> void:
 			if not _nascimentos.has(e):
 				_nascimentos[e] = []
 			_nascimentos[e].append((no as Node3D).transform)
+	caixas.sort_custom(func(a: CaixaEnergia, b: CaixaEnergia) -> bool: return a.setor < b.setor)
 	if navegacao:
 		var r := NavigationRegion3D.new()
 		r.navigation_mesh = navegacao
@@ -88,9 +113,50 @@ func acender(progresso: Callable) -> void:
 
 
 func quebrar(i: int) -> void:
-	if i >= 0 and i < lampadas.size() and lampadas[i].acesa:
+	if i >= 0 and i < lampadas.size() and lampadas[i].inteira:
+		var antes := lampadas[i].acesa
 		lampadas[i].quebrar()
-		_luz.apagou(i)
+		if antes:
+			_luz.mudou([i])
+
+
+## Liga ou desliga todas as lampadas de um setor.
+func mudar_energia(setor: int, ligada: bool) -> void:
+	if setor < 0 or setor >= caixas.size() or caixas[setor].ligada == ligada:
+		return
+	caixas[setor].mudar(ligada)
+	var quais: Array[int] = []
+	for l in lampadas:
+		if l.setor == setor:
+			l.energizar(ligada)
+			if l.inteira:
+				quais.append(l.indice)
+	_luz.mudou(quais)
+
+
+## Marca no chao de onde levar os refens.
+func mostrar_extracao(sim: bool) -> void:
+	if sim and _anel == null:
+		_anel = MeshInstance3D.new()
+		var m := TorusMesh.new()
+		m.inner_radius = 3.3
+		m.outer_radius = 3.5
+		m.rings = 24
+		m.ring_segments = 4
+		_anel.mesh = m
+		_anel.position = extracao + Vector3.UP * 0.05
+		_anel.scale.y = 0.3
+		var mat := Materiais._novo("liso")
+		mat.set_shader_parameter("luz", Vector3(0.3, 1.5, 0.6))
+		_anel.material_override = mat
+		add_child(_anel)
+	if _anel:
+		_anel.visible = sim
+
+
+## Ponto de chao mais perto por onde da para andar.
+func chao_perto(p: Vector3) -> Vector3:
+	return NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, p)
 
 
 ## Luz que chega em um ponto. Serve para pintar personagens e, depois, para a visao dos bots.

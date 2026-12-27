@@ -10,7 +10,13 @@ const TIPOS := {
 
 var tipo := "poste"
 var indice := 0
-var acesa := true
+## Setor da rede: apaga junto com a caixa de energia dele.
+var setor := 0
+var inteira := true
+var energia := true
+var acesa: bool:
+	get:
+		return inteira and energia
 var cor := Color.WHITE
 var alcance := 10.0
 
@@ -60,11 +66,20 @@ func _pintar(c: Vector3) -> void:
 	_malha.material_override = m
 
 
+func energizar(sim: bool) -> void:
+	energia = sim
+	_mostrar()
+
+
+func _mostrar() -> void:
+	_halo.visible = acesa
+	_zumbido.stream_paused = not acesa
+	_pintar(Vector3(1.0, 0.96, 0.8) if acesa else Vector3(0.12, 0.12, 0.13))
+
+
 func quebrar() -> void:
-	acesa = false
-	_halo.hide()
-	_zumbido.stop()
-	_pintar(Vector3(0.12, 0.12, 0.13))
+	inteira = false
+	_mostrar()
 	_malha.scale = Vector3(0.7, 0.5, 0.7)
 	Som.em(Som.pegar("lampada_quebra"), global_position, 0, 35)
 
