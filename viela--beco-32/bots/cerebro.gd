@@ -3,6 +3,7 @@ extends RefCounted
 ## Decide os comandos de um bot. Roda só no host e devolve um Comando por tick, como se fosse
 ## uma pessoa: o corpo, as armas e a rede são os mesmos dos jogadores.
 
+const MEMORIA := 45  # ticks em que ainda lembra do alvo que saiu da vista
 const PENSAR := 6  # ticks entre decisoes; cada bot pensa em um tick diferente
 
 var j: Jogador
@@ -14,7 +15,9 @@ var vendo := false
 var _caminho := PackedVector3Array()
 var _ponto := 0
 var _refaz := 0
-var _viu_ha := 0        # ticks vendo o alvo sem parar
+var _viu_ha := 0        # ticks vendo o alvo
+var _sem_ver := 999     # ticks desde que viu o alvo
+var _sai_quina := 0     # ticks em que segue o caminho mesmo vendo
 var _rajada := 0
 var _espera := 0
 var _lado := 1.0
@@ -51,11 +54,22 @@ func comando(tick: int) -> Comando:
 	var faca := j.arma.tipo == DadosArma.Tipo.FACA
 	var para := alvo.position - j.position
 	var dist := para.length()
-	_viu_ha = _viu_ha + 1 if vendo else 0
+	# Na quina, a visao pisca. Quem perde o alvo por um instante nao precisa reagir de novo, e
+	# avanca um pouco antes de andar de lado, senao volta para tras da parede
+	if vendo:
+		if _sem_ver > 0 and _sem_ver < MEMORIA:
+			_sai_quina = 24
+		_sem_ver = 0
+		_viu_ha += 1
+	else:
+		_sem_ver += 1
+		if _sem_ver >= MEMORIA:
+			_viu_ha = 0
+	_sai_quina = maxi(0, _sai_quina - 1)
 
 	# Movimento
 	var ir := Vector3.ZERO
-	var perto := vendo and dist < d.distancia
+	var perto := vendo and dist < d.distancia and _sai_quina == 0
 	if perto and not faca:
 		var frente := Vector3(para.x, 0, para.z).normalized()
 		ir = frente.cross(Vector3.UP) * _lado * 0.7
@@ -135,7 +149,7 @@ func _pensar(tick: int) -> void:
 	if randf() < 0.05:
 		_lado = -_lado
 	_rota_para(alvo.position)
-	_destravar(not (vendo and sqrt(melhor) < d.distancia))
+	_destravar(_sai_quina > 0 or not (vendo and sqrt(melhor) < d.distancia))
 
 
 ## Levou um golpe ou tiro de alguem.
