@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="DadosBot" format=3]
+
+[ext_resource type="Script" path="res://bots/dados_bot.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+nome = "Seu Trovoada"
+cor = Color(0.95, 0.15, 0.2, 1)
+escala = 1.3
+vida = 650.0
+velocidade = 0.7
+colete = 2
+arma = 4
+dano = 0.36
+erro = 4.0
+reacao = 0.8
+rajada = 9
+pausa = 1.8
+distancia = 10.0
+visao_luz = 55.0
+visao_escuro = 18.0
+dinheiro = 900

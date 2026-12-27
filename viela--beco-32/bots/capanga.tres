@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="DadosBot" format=3]
+
+[ext_resource type="Script" path="res://bots/dados_bot.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+nome = "Capanga"
+cor = Color(0.45, 0.6, 0.5, 1)
+vida = 60.0
+velocidade = 0.8
+arma = 1
+dano = 0.38
+erro = 5.0
+reacao = 0.7
+rajada = 2
+pausa = 1.0
+distancia = 9.0
+dinheiro = 70

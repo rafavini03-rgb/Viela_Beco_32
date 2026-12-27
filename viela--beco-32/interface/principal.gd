@@ -12,6 +12,9 @@ var _pausa: Control
 var _opcoes: Opcoes
 var _toque: Toque
 var _editor: Control
+var _loja: Loja
+var _fim: Control
+var _modo: GDScript = ModoLivre
 
 
 func _ready() -> void:
@@ -27,7 +30,9 @@ func _ready() -> void:
 	_carregar.grow_horizontal = GROW_DIRECTION_BOTH
 	_carregar.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_camada.add_child(_carregar)
+	menu.waves.connect(_jogar_waves)
 	menu.treinar.connect(func() -> void:
+		_modo = ModoLivre
 		Rede.jogar_sozinho()
 		_abrir())
 	menu.hospedar.connect(_hospedar)
@@ -36,7 +41,9 @@ func _ready() -> void:
 	Rede.conectado.connect(_abrir)
 	Rede.encerrado.connect(_voltar)
 	var porta := int(Ajustes.arg("porta", str(Ajustes.ler("porta"))))
-	if Ajustes.tem_arg("treino"):
+	if Ajustes.tem_arg("waves"):
+		_jogar_waves()
+	elif Ajustes.tem_arg("treino"):
 		menu.treinar.emit()
 	elif Ajustes.tem_arg("host"):
 		_hospedar(porta)
@@ -48,7 +55,14 @@ func _ready() -> void:
 		add_child(r)
 
 
+func _jogar_waves() -> void:
+	_modo = ModoWaves
+	Rede.jogar_sozinho()
+	_abrir()
+
+
 func _hospedar(porta: int) -> void:
+	_modo = ModoLivre
 	var erro := Rede.hospedar(porta)
 	if erro:
 		menu.avisar(erro)
@@ -72,6 +86,8 @@ func _abrir() -> void:
 	_carregar.show()
 	partida = Partida.new()
 	partida.name = "Partida"
+	partida.tipo_modo = _modo
+	partida.estado_mudou.connect(_estado)
 	partida.carregando.connect(func(f: float) -> void: _carregar.text = "Acendendo os postes… %d%%" % roundi(f * 100))
 	partida.pronta.connect(_comecou)
 	add_child(partida)
@@ -82,6 +98,8 @@ func _abrir() -> void:
 		_toque = Toque.new()
 		_toque.hide()
 		_toque.pausar.connect(_pausar)
+		_toque.loja.connect(_abrir_loja)
+		_toque.trocar.connect(func() -> void: partida.controle.rodar.emit(1))
 		_camada.add_child(_toque)
 
 
@@ -106,17 +124,89 @@ func _voltar(motivo := "") -> void:
 		remove_child(partida)
 		partida.queue_free()
 		partida = null
-	for n: Node in [_toque, _pausa, _opcoes, _editor]:
+	for n: Node in [_toque, _pausa, _opcoes, _editor, _loja, _fim]:
 		if is_instance_valid(n):
 			n.queue_free()
 	_toque = null
 	_pausa = null
 	_opcoes = null
 	_editor = null
+	_loja = null
+	_fim = null
 	_carregar.hide()
 	menu.show()
 	menu.ocupado(false)
 	menu.avisar(motivo)
+
+
+func _process(_dt: float) -> void:
+	if _toque and partida and partida.eu:
+		var ocultos: Array[String] = []
+		if partida.estado.get("modo") != "waves" or partida.portao_perto(partida.eu) == null:
+			ocultos.append("usar")
+		if not partida.loja_aberta(partida.eu):
+			ocultos.append("loja")
+		_toque.esconder(ocultos)
+
+
+func _abrir_loja() -> void:
+	if _loja or _pausa or _fim or partida == null or partida.eu == null or not partida.loja_aberta(partida.eu):
+		return
+	partida.controle.ativo = false
+	if _toque:
+		_toque.soltar()
+		_toque.hide()
+	_loja = Loja.new()
+	_loja.partida = partida
+	_loja.fechar.connect(_fechar_loja)
+	_camada.add_child(_loja)
+
+
+func _fechar_loja() -> void:
+	if _loja == null:
+		return
+	_loja.queue_free()
+	_loja = null
+	if _fim == null and _pausa == null:
+		partida.controle.ativo = true
+		if _toque:
+			_toque.show()
+
+
+func _estado() -> void:
+	if partida.estado.get("fase") != "fim" or _fim:
+		return
+	var onda: int = partida.estado["onda"]
+	var recorde: bool = onda > 1 and onda > Ajustes.ler("recorde_waves")
+	if recorde:
+		Ajustes.gravar("recorde_waves", onda)
+	_fechar_loja()
+	partida.controle.ativo = false
+	if _toque:
+		_toque.hide()
+	var v := _caixa("Você caiu na onda %d" % onda)
+	_fim = v.get_parent().get_parent()
+	v.add_child(Estilo.texto("Novo recorde!" if recorde else "Recorde: onda %d" % Ajustes.ler("recorde_waves"), 20, Estilo.LARANJA if recorde else Estilo.FRACO))
+	v.add_child(Estilo.texto("Derrubados: %d" % partida.eu.abates, 20))
+	v.add_child(Estilo.botao("Jogar de novo", func() -> void:
+		_voltar()
+		_jogar_waves()))
+	v.add_child(Estilo.botao("Menu", _voltar))
+
+
+## Caixa no meio da tela. Devolve a coluna onde entram os botoes.
+func _caixa(titulo: String) -> VBoxContainer:
+	var c := CenterContainer.new()
+	c.theme = Estilo.tema()
+	c.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var p := PanelContainer.new()
+	p.custom_minimum_size.x = 420
+	c.add_child(p)
+	var v := VBoxContainer.new()
+	p.add_child(v)
+	v.add_child(Estilo.texto(titulo, 34, Estilo.LARANJA))
+	_camada.add_child(c)
+	return v
 
 
 func _notification(o: int) -> void:
@@ -127,10 +217,17 @@ func _notification(o: int) -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_ESCAPE:
 		_esc()
+	elif partida and partida.controle.ativo and e.is_action_pressed("loja"):
+		_abrir_loja()
+	elif partida and partida.controle.ativo and e is InputEventKey and e.pressed and e.physical_keycode == KEY_ENTER and partida.modo is ModoWaves:
+		(partida.modo as ModoWaves).adiantar()
 
 
 func _esc() -> void:
-	if _editor:
+	if _editor or _fim:
+		return
+	if _loja:
+		_fechar_loja()
 		return
 	if _opcoes:
 		_fechar_opcoes()
@@ -147,15 +244,9 @@ func _pausar() -> void:
 	if _toque:
 		_toque.soltar()
 		_toque.hide()
-	var c := CenterContainer.new()
-	c.theme = Estilo.tema()
-	c.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	var p := PanelContainer.new()
-	p.custom_minimum_size.x = 420
-	c.add_child(p)
-	var v := VBoxContainer.new()
-	p.add_child(v)
-	v.add_child(Estilo.texto("Pausa", 34, Estilo.LARANJA))
+	partida.pausada = not Rede.ativo
+	var v := _caixa("Pausa")
+	_pausa = v.get_parent().get_parent()
 	if Rede.ativo:
 		v.add_child(Estilo.texto("A partida continua enquanto você está aqui.", 16, Estilo.FRACO))
 		if Rede.sou_host():
@@ -163,13 +254,12 @@ func _pausar() -> void:
 	v.add_child(Estilo.botao("Continuar", _continuar))
 	v.add_child(Estilo.botao("Opções", _abrir_opcoes))
 	v.add_child(Estilo.botao("Fechar a sala" if Rede.ativo and Rede.sou_host() else "Sair da partida", _voltar))
-	_pausa = c
-	_camada.add_child(c)
 
 
 func _continuar() -> void:
 	_pausa.queue_free()
 	_pausa = null
+	partida.pausada = false
 	if _toque:
 		_toque.show()
 	partida.controle.ativo = true

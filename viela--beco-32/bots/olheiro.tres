@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="DadosBot" format=3]
+
+[ext_resource type="Script" path="res://bots/dados_bot.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+nome = "Olheiro"
+cor = Color(0.55, 0.35, 0.65, 1)
+vida = 55.0
+velocidade = 0.75
+arma = 5
+dano = 0.3
+erro = 1.6
+reacao = 1.4
+rajada = 1
+pausa = 2.2
+distancia = 26.0
+visao_luz = 60.0
+visao_escuro = 13.0
+dinheiro = 140

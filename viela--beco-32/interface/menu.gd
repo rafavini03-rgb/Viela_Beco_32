@@ -2,6 +2,7 @@ class_name Menu
 extends Control
 ## Menu inicial: treinar, abrir sala, entrar por IP e opcoes.
 
+signal waves
 signal treinar
 signal hospedar(porta: int)
 signal entrar(ip: String, porta: int)
@@ -34,12 +35,16 @@ func _ready() -> void:
 	centro.add_child(p)
 	var v := VBoxContainer.new()
 	p.add_child(v)
-	v.add_child(Estilo.texto("VIELA", 58, Estilo.LARANJA))
+	v.add_theme_constant_override("separation", 7)
+	v.add_child(Estilo.texto("VIELA", 44, Estilo.LARANJA))
 	v.add_child(Estilo.texto("Beco 32  ·  versão %s" % Rede.versao(), 18, Estilo.FRACO))
 	var nome := _campo(Ajustes.ler("nome"), 16)
 	nome.text_changed.connect(func(t: String) -> void: Ajustes.gravar("nome", t))
 	v.add_child(_linha("Seu nome", nome))
-	_por(v, "Treinar sozinho", func() -> void: treinar.emit())
+	_por(v, "Waves: sozinho contra as ondas", func() -> void: waves.emit())
+	if Ajustes.ler("recorde_waves") > 0:
+		v.add_child(Estilo.texto("Recorde: onda %d" % Ajustes.ler("recorde_waves"), 16, Estilo.FRACO))
+	_por(v, "Treinar no mapa aberto", func() -> void: treinar.emit())
 	v.add_child(HSeparator.new())
 	var ip := _campo(Ajustes.ler("ultimo_ip"), 64)
 	ip.placeholder_text = "IP do host, como 192.168.0.10"
@@ -72,7 +77,7 @@ func _ready() -> void:
 	for b in [_por(h2, "Opções", func() -> void: opcoes.emit()), _por(h2, "Sair", func() -> void: get_tree().quit())]:
 		b.size_flags_horizontal = SIZE_EXPAND_FILL
 	_aviso.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_aviso.custom_minimum_size.y = 52
+	_aviso.custom_minimum_size.y = 30
 	v.add_child(_aviso)
 
 

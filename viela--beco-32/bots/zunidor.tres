@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="DadosBot" format=3]
+
+[ext_resource type="Script" path="res://bots/dados_bot.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+nome = "Zunidor"
+cor = Color(0.35, 0.45, 0.85, 1)
+vida = 70.0
+velocidade = 0.85
+arma = 2
+dano = 0.32
+erro = 6.0
+reacao = 0.6
+rajada = 6
+pausa = 1.1
+distancia = 8.0
+dinheiro = 95

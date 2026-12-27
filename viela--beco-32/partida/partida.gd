@@ -4,6 +4,10 @@ extends Node
 ## preve o proprio corpo, corrige quando o host discorda e ve os outros 100 ms no passado.
 
 signal pronta
+## Mudou a onda, a fase ou o fim de jogo.
+signal estado_mudou
+## Resposta do host a uma compra.
+signal comprou(certo: bool)
 signal carregando(fracao: float)
 
 const TICKS_POR_FOTO := 2   # 30 fotos por segundo
@@ -11,7 +15,6 @@ const ATRASO_VISTA := 6.0   # em ticks: 100 ms
 const VOLTA_MAXIMA := 24.0  # ate 400 ms de compensacao de atraso
 const REENVIO := 4          # comandos repetidos por pacote, contra perda
 const CREDITO_MAX := 15.0
-const ARMAS: Array[DadosArma] = [preload("res://armas/pistola.tres")]
 const PISOS := ["concreto", "terra", "metal", "madeira"]
 const EM_CORPO := 10
 const EM_LAMPADA := 11
@@ -19,6 +22,11 @@ const EM_NADA := 12
 
 var mapa: Mapa
 var modo: Modo
+## Classe do modo que o host vai criar.
+var tipo_modo: GDScript = ModoLivre
+## O que o modo conta para a tela, igual em todos os aparelhos.
+var estado := {}
+var pausada := false
 var cena_mapa: PackedScene = preload("res://mapas/beco/beco.tscn")
 var jogadores := {}   # id -> Jogador
 var eu: Jogador
@@ -32,6 +40,9 @@ var _mundo := Node3D.new()
 var _efeitos := Efeitos.new()
 var _visao := Visao.new()
 var _bonecos := {}
+var _cerebros := {}   # host: id -> Cerebro
+var _proximo_bot := -10
+var _arma_na_mao: DadosArma
 var _extras := {}     # id -> dados visuais: posicao anterior, passos, luz, amostras
 var _prontos: Array[int] = []
 var _carregada := false
@@ -72,7 +83,7 @@ func _ready() -> void:
 	await mapa.acender(func(f: float) -> void: carregando.emit(f))
 	_carregada = true
 	if Rede.sou_host():
-		modo = ModoLivre.new()
+		modo = tipo_modo.new()
 		modo.partida = self
 		add_child(modo)
 		criar_jogador(1, Rede.perfis[1]["nome"], modo.equipe_para(1))
@@ -88,26 +99,102 @@ func sou_host() -> bool:
 
 # --- entrada e saida de jogadores
 
-func criar_jogador(id: int, nome: String, equipe: int) -> Jogador:
+func criar_jogador(id: int, nome: String, equipe: int, tipo := -1, onde := Vector3.INF) -> Jogador:
 	var j := Jogador.new()
 	j.id = id
 	j.nome = nome
 	j.equipe = equipe
 	j.name = "J%d" % id
 	_mundo.add_child(j)
-	j.equipar(ARMAS[0])
+	j.equipar_inicio()
+	j.tipo_bot = tipo
+	if tipo >= 0:
+		j.escala = TiposBot.LISTA[tipo].escala
 	jogadores[id] = j
 	_extras[id] = {"antes": Vector3.ZERO, "passo": 0.0, "luz": Color.WHITE, "prox_luz": 0.0, "amostras": [], "vel": Vector3.ZERO, "chao": true}
 	if id != multiplayer.get_unique_id():
 		var b := Boneco.new()
 		_mundo.add_child(b)
-		b.montar(nome, equipe, j.arma)
+		b.montar(nome if tipo < 0 or j.escala > 1.1 else "", TiposBot.LISTA[tipo].cor if tipo >= 0 else Boneco.CORES[equipe % 3], j.arma, j.escala)
 		_bonecos[id] = b
 	if sou_host():
-		_nascer(j)
+		if onde == Vector3.INF:
+			_nascer(j)
+		else:
+			j.position = onde
+			j.force_update_transform()
+			_extras[id]["antes"] = onde
 		for p in _prontos:
-			_entrou.rpc_id(p, id, nome, equipe)
+			_entrou.rpc_id(p, id, nome, equipe, tipo)
 	return j
+
+
+## Host: poe um inimigo no mapa. vida e dano multiplicam os numeros do tipo.
+func criar_bot(d: DadosBot, onde: Vector3, equipe: int, vida := 1.0, dano := 1.0) -> Jogador:
+	var id := _proximo_bot
+	_proximo_bot -= 1
+	var j := criar_jogador(id, d.nome, equipe, TiposBot.LISTA.find(d), onde)
+	j.receber_arma(d.arma)
+	j.vida_base = roundf(d.vida * vida)
+	j.vida = j.vida_base
+	j.mult_velocidade = d.velocidade
+	j.mult_dano = d.dano * dano
+	if d.colete >= 0:
+		j.colete = d.colete
+		j.colete_vida = Catalogo.COLETES[d.colete].resistencia
+	j.giro = randf() * TAU
+	_cerebros[id] = Cerebro.new(self, j, d)
+	return j
+
+
+func tirar_jogador(id: int) -> void:
+	if jogadores.has(id):
+		_todos(_partiu, [id])
+
+
+func pessoas() -> Array[Jogador]:
+	var r: Array[Jogador] = []
+	for j: Jogador in jogadores.values():
+		if j.id > 0:
+			r.append(j)
+	return r
+
+
+## Claridade em cima do jogador, usada pela visao dos bots.
+func luz_do(j: Jogador) -> float:
+	return (_extras[j.id]["luz"] as Color).get_luminance()
+
+
+## Host: guarda o estado do modo e conta para todos.
+func contar(d: Dictionary) -> void:
+	_todos(_estado, [d])
+
+
+@rpc("authority", "reliable")
+func _estado(d: Dictionary) -> void:
+	estado = d
+	estado_mudou.emit()
+
+
+func falar(j: Jogador, som: String) -> void:
+	_todos(_voz, [j.id, som])
+
+
+@rpc("authority", "reliable")
+func _voz(id: int, som: String) -> void:
+	var j: Jogador = jogadores.get(id)
+	if j and som.begins_with("voz_"):
+		Som.em(Som.pegar(som), j.position + Vector3.UP * 1.5, 2, 32)
+
+
+## Som para todos, sem lugar no mapa.
+@rpc("authority", "reliable")
+func _sinal(som: String) -> void:
+	Som.aqui(Som.pegar(som), -4)
+
+
+func sinal(som: String) -> void:
+	_todos(_sinal, [som])
 
 
 @rpc("any_peer", "reliable")
@@ -135,21 +222,28 @@ func _atender(id: int) -> void:
 	var j := criar_jogador(id, Rede.perfis[id]["nome"], modo.equipe_para(id))
 	var lista := []
 	for o: Jogador in jogadores.values():
-		lista.append([o.id, o.nome, o.equipe])
+		lista.append([o.id, o.nome, o.equipe, o.tipo_bot])
 	var quebradas := PackedInt32Array()
 	for l in mapa.lampadas:
 		if not l.acesa:
 			quebradas.append(l.indice)
+	var abertos := PackedInt32Array()
+	for g in mapa.portoes:
+		if g.aberto:
+			abertos.append(g.indice)
 	_prontos.append(id)
-	_situacao.rpc_id(id, lista, quebradas, tick)
+	_situacao.rpc_id(id, lista, quebradas, abertos, estado, tick)
 	_nasceu.rpc_id(id, j.position, j.giro)
 	_todos(_aviso, ["%s entrou" % j.nome])
 
 
 @rpc("authority", "reliable")
-func _situacao(lista: Array, quebradas: PackedInt32Array, tick_host: int) -> void:
+func _situacao(lista: Array, quebradas: PackedInt32Array, abertos: PackedInt32Array, est: Dictionary, tick_host: int) -> void:
 	for d: Array in lista:
-		criar_jogador(d[0], d[1], d[2])
+		criar_jogador(d[0], d[1], d[2], d[3])
+	for i in abertos:
+		mapa.portoes[i].abrir(false)
+	estado = est
 	for i in quebradas:
 		mapa.quebrar(i)
 	_vista = tick_host - ATRASO_VISTA
@@ -159,14 +253,14 @@ func _situacao(lista: Array, quebradas: PackedInt32Array, tick_host: int) -> voi
 func _comecar(id: int) -> void:
 	eu = jogadores[id]
 	controle.giro = eu.giro
-	_visao.equipar(eu.arma)
+	controle.rodar.connect(_rodar_arma)
 	pronta.emit()
 
 
 @rpc("authority", "reliable")
-func _entrou(id: int, nome: String, equipe: int) -> void:
+func _entrou(id: int, nome: String, equipe: int, tipo: int) -> void:
 	if not jogadores.has(id):
-		criar_jogador(id, nome, equipe)
+		criar_jogador(id, nome, equipe, tipo)
 
 
 func _saiu(id: int) -> void:
@@ -174,7 +268,6 @@ func _saiu(id: int) -> void:
 	if not sou_host() or not jogadores.has(id):
 		return
 	var nome: String = jogadores[id].nome
-	_remover(id)
 	_todos(_partiu, [id])
 	_todos(_aviso, ["%s saiu" % nome])
 
@@ -189,6 +282,7 @@ func _remover(id: int) -> void:
 	jogadores[id].queue_free()
 	jogadores.erase(id)
 	_extras.erase(id)
+	_cerebros.erase(id)
 	if _bonecos.has(id):
 		_bonecos[id].queue_free()
 		_bonecos.erase(id)
@@ -211,8 +305,8 @@ func _para(id: int, metodo: Callable, args: Array) -> void:
 # --- simulacao
 
 func _physics_process(_dt: float) -> void:
-	if eu == null:
-		return
+	if eu == null or pausada or (sou_host() and modo == null):
+		return  # sem modo: o cliente acabou de sair da sala
 	tick += 1
 	for id: int in jogadores:
 		_extras[id]["antes"] = (jogadores[id] as Jogador).position
@@ -232,6 +326,7 @@ func _meu_comando() -> Comando:
 
 
 func _tick_host() -> void:
+	modo.tick()
 	for j: Jogador in jogadores.values():
 		if j.renasce_em > 0 and tick >= j.renasce_em:
 			_nascer(j)
@@ -239,6 +334,8 @@ func _tick_host() -> void:
 			var c := _meu_comando()
 			_simular(j, c)
 			_sentir(c)
+		elif _cerebros.has(j.id):
+			_simular(j, (_cerebros[j.id] as Cerebro).comando(tick))
 		elif j.id < 0:
 			_simular(j, _comando_treino())
 		else:
@@ -272,7 +369,15 @@ func _simular(j: Jogador, c: Comando) -> void:
 	j.ultimo_cmd = c.tick
 	j.simular(c)
 	if j.disparou:
-		_resolver_tiro(j, c)
+		if j.arma.tipo == DadosArma.Tipo.FACA:
+			_resolver_faca(j, c)
+		else:
+			j.ultimo_tiro = tick
+			_resolver_tiro(j, c)
+	var usa := c.tem(Comando.USAR)
+	if usa and not j.usava and j.vivo():
+		_usar(j)
+	j.usava = usa
 	if j.comecou_recarga:
 		for p in _prontos:
 			if p != j.id:
@@ -295,10 +400,10 @@ func _tick_cliente() -> void:
 	eu.simular(c)
 	eu.ultimo_cmd = c.tick
 	_sentir(c)
-	var estado := PackedByteArray()
-	estado.resize(Jogador.TAM_ESTADO)
-	eu.gravar_estado(estado, 0)
-	_guardados.append([c, estado])
+	var gravado := PackedByteArray()
+	gravado.resize(Jogador.TAM_ESTADO)
+	eu.gravar_estado(gravado, 0)
+	_guardados.append([c, gravado])
 	if _guardados.size() > 180:
 		_guardados.pop_front()
 	var n := mini(REENVIO, _guardados.size())
@@ -338,7 +443,7 @@ func _foto(b: PackedByteArray) -> void:
 		var j: Jogador = jogadores.get(b.decode_s32(em))
 		if j == null:
 			continue
-		j.vida = b.decode_u8(em + 33)
+		j.ler_placar(b, em)
 		if j == eu:
 			_conferir(b.slice(em, em + Jogador.TAM_ESTADO))
 		else:
@@ -374,34 +479,150 @@ func _conferir(foto: PackedByteArray) -> void:
 
 func _resolver_tiro(j: Jogador, c: Comando) -> void:
 	var de := j.olhos()
-	var dir := j.direcao_tiro(c)
-	var r := _raio_mundo(de, dir, j.arma.alcance)
-	var dist: float = r["dist"]
-	var alvo: Jogador = null
-	var cabeca := false
 	var quando := clampf(c.vista, tick - VOLTA_MAXIMA, tick)
+	var alvos := []
 	for o: Jogador in jogadores.values():
-		if o == j or not o.vivo():
-			continue
-		var p := o.no_passado(quando)
-		var a := Jogador.acertar(de, dir, p[0], p[1])
-		if a[0] >= 0.0 and a[0] < dist:
-			dist = a[0]
-			alvo = o
-			cabeca = a[1]
-	var ate := de + dir * dist
-	var tipo: int = EM_CORPO if alvo else r["tipo"]
-	var normal: Vector3 = -dir if alvo else r["normal"]
+		if o != j and o.vivo() and modo.pode_ferir(j, o):
+			var p := o.no_passado(quando)
+			alvos.append([o, p[0], p[1] * o.escala])
+	var danos := {}  # alvo -> [dano, cabeca]
+	var pontos := PackedVector3Array()
+	var normais := PackedVector3Array()
+	var tipos := PackedByteArray()
+	for k in j.arma.chumbos:
+		var dir := j.direcao_tiro(c, k)
+		var r := _raio_mundo(de, dir, j.arma.alcance)
+		var dist: float = r["dist"]
+		var alvo: Jogador = null
+		var cabeca := false
+		for o: Array in alvos:
+			var a := Jogador.acertar(de, dir, o[1], o[2])
+			if a[0] >= 0.0 and a[0] < dist:
+				dist = a[0]
+				alvo = o[0]
+				cabeca = a[1]
+		pontos.append(de + dir * dist)
+		normais.append(-dir if alvo else r["normal"])
+		tipos.append(EM_CORPO if alvo else int(r["tipo"]))
+		if alvo:
+			var d: Array = danos.get(alvo, [0.0, false])
+			danos[alvo] = [d[0] + j.arma.dano_a(dist) * (j.arma.multiplicador_cabeca if cabeca else 1.0), d[1] or cabeca]
+		elif r["tipo"] == EM_LAMPADA:
+			_todos(_quebrou, [r["lampada"]])
 	for p in _prontos:
 		if p != j.id:
-			_tiro.rpc_id(p, j.id, ate, normal, tipo)
+			_tiro.rpc_id(p, j.id, pontos, normais, tipos)
 	if j != eu:
-		_tiro(j.id, ate, normal, tipo)
-	if alvo:
-		if modo.pode_ferir(j, alvo):
-			_ferir(alvo, j, j.arma.dano_a(dist) * (j.arma.multiplicador_cabeca if cabeca else 1.0), cabeca)
-	elif tipo == EM_LAMPADA:
-		_todos(_quebrou, [r["lampada"]])
+		_tiro(j.id, pontos, normais, tipos)
+	for o: Jogador in danos:
+		_ferir(o, j, danos[o][0] * j.mult_dano, danos[o][1])
+
+
+## Golpe de faca: o alvo mais perto na frente. Pelas costas, vale muito mais.
+func _resolver_faca(j: Jogador, c: Comando) -> void:
+	var frente := Vector3.FORWARD.rotated(Vector3.UP, c.giro)
+	var melhor: Jogador = null
+	var perto := j.arma.alcance
+	for o: Jogador in jogadores.values():
+		if o == j or not o.vivo() or not modo.pode_ferir(j, o):
+			continue
+		var para := (o.no_passado(clampf(c.vista, tick - VOLTA_MAXIMA, tick))[0] as Vector3) - j.position
+		if absf(para.y) < 1.4 and para.length() < perto and frente.dot(Vector3(para.x, 0, para.z).normalized()) > 0.7 \
+				and mapa.livre(j.olhos(), o.position + Vector3.UP):
+			perto = para.length()
+			melhor = o
+	for p in _prontos:
+		if p != j.id:
+			_golpe.rpc_id(p, j.id, melhor != null)
+	if j != eu:
+		_golpe(j.id, melhor != null)
+	if melhor:
+		# O golpe pelas costas e so das pessoas: levar um de um bot que nao se ouviu seria injusto
+		var costas := j.id > 0 and Vector3.FORWARD.rotated(Vector3.UP, melhor.giro).dot(frente) > 0.4
+		_ferir(melhor, j, j.arma.dano * j.mult_dano * (j.arma.multiplicador_costas if costas else 1.0), false)
+		if j == eu:
+			Som.em(Som.pegar("impacto_corpo"), melhor.position + Vector3.UP, 2, 20)
+
+
+@rpc("authority", "unreliable")
+func _golpe(id: int, acertou: bool) -> void:
+	var j: Jogador = jogadores.get(id)
+	if j and _bonecos.has(id):
+		_bonecos[id].atirou()
+		Som.em(Som.pegar("impacto_corpo" if acertou else "faca_golpe"), j.position + Vector3.UP, 0, 14)
+
+
+# --- portoes e loja
+
+## Portao fechado ao alcance da mao, ou null.
+func portao_perto(j: Jogador) -> Portao:
+	for g in mapa.portoes:
+		if not g.aberto and absf(g.position.y - j.position.y) < 2.0 and Vector2(g.position.x - j.position.x, g.position.z - j.position.z).length() < 2.3:
+			return g
+	return null
+
+
+func _usar(j: Jogador) -> void:
+	var g := portao_perto(j)
+	if g == null or not modo.usa_portoes():
+		return
+	if j.dinheiro < g.preco:
+		_para(j.id, _compra, [false])
+		return
+	j.dinheiro -= g.preco
+	_para(j.id, _compra, [true])
+	abrir_zona(g.zona)
+	_todos(_aviso, ["%s abriu: %s" % [j.nome, mapa.zonas[g.zona]]])
+
+
+## Host: abre todos os portoes de uma zona, para ela ter mais de uma entrada.
+func abrir_zona(z: int) -> void:
+	for g in mapa.portoes:
+		if g.zona == z and not g.aberto:
+			_todos(_abriu, [g.indice])
+
+
+@rpc("authority", "reliable")
+func _abriu(i: int) -> void:
+	mapa.portoes[i].abrir()
+
+
+## Perto de uma loja do mapa, ou em um momento em que o modo libera a compra.
+func loja_aberta(j: Jogador) -> bool:
+	if not j.vivo():
+		return false
+	if estado.get("loja", false):
+		return true
+	return estado.has("loja") and mapa.lojas.any(func(p: Vector3) -> bool: return p.distance_to(j.position) < 3.5)
+
+
+func comprar(item: int, i: int) -> void:
+	if sou_host():
+		_comprar_para(eu, item, i)
+	else:
+		_pedir_compra.rpc_id(1, item, i)
+
+
+@rpc("any_peer", "reliable")
+func _pedir_compra(item: int, i: int) -> void:
+	var j: Jogador = jogadores.get(multiplayer.get_remote_sender_id())
+	if multiplayer.is_server() and j:
+		_comprar_para(j, item, i)
+
+
+func _comprar_para(j: Jogador, item: int, i: int) -> void:
+	var p := Catalogo.preco(j, item, i) if loja_aberta(j) else -1
+	var certo := p >= 0 and j.dinheiro >= p
+	if certo:
+		j.dinheiro -= p
+		Catalogo.entregar(j, item, i)
+	_para(j.id, _compra, [certo])
+
+
+@rpc("authority", "reliable")
+func _compra(certo: bool) -> void:
+	Som.aqui(Som.pegar("compra" if certo else "negado"), -4)
+	comprou.emit(certo)
 
 
 func _raio_mundo(de: Vector3, dir: Vector3, alcance: float) -> Dictionary:
@@ -419,6 +640,14 @@ func _raio_mundo(de: Vector3, dir: Vector3, alcance: float) -> Dictionary:
 
 
 func _ferir(alvo: Jogador, autor: Jogador, dano: float, cabeca: bool) -> void:
+	if not alvo.vivo():
+		return
+	if alvo.colete != Catalogo.NADA and not cabeca and autor:
+		var segura := minf(dano * Catalogo.COLETES[alvo.colete].absorcao, alvo.colete_vida)
+		alvo.colete_vida -= segura
+		dano -= segura
+		if alvo.colete_vida <= 0.0:
+			alvo.colete = Catalogo.NADA
 	alvo.vida = maxf(alvo.vida - dano, 0)
 	var morreu := not alvo.vivo()
 	_para(alvo.id, _levei, [autor.position if autor else alvo.position])
@@ -428,7 +657,7 @@ func _ferir(alvo: Jogador, autor: Jogador, dano: float, cabeca: bool) -> void:
 		alvo.mortes += 1
 		if autor:
 			autor.abates += 1
-		var s := modo.ao_morrer(alvo, autor)
+		var s := modo.ao_morrer(alvo, autor, cabeca)
 		alvo.renasce_em = tick + roundi(s * 60) if s >= 0 else 0
 		_todos(_morreu, [alvo.id, autor.id if autor else 0, cabeca])
 
@@ -438,9 +667,9 @@ func _nascer(j: Jogador) -> void:
 	j.position = t.origin
 	j.velocity = Vector3.ZERO
 	j.giro = t.basis.get_euler().y
-	j.vida = 100
 	j.altura = Jogador.ALTURA
-	j.equipar(j.arma)
+	j.equipar_inicio()
+	j.vida = j.vida_max()
 	j.renasce_em = 0
 	j.historico.clear()
 	j.force_update_transform()
@@ -473,6 +702,8 @@ func _morreu(alvo: int, autor: int, cabeca: bool) -> void:
 	var a: Jogador = jogadores.get(alvo)
 	var b: Jogador = jogadores.get(autor)
 	if a:
+		Som.em(Som.pegar("voz_morte_%d" % (absi(alvo) % 3)), a.position + Vector3.UP, 2, 28)
+	if a and (a.id > 0 or a.escala > 1.1 or a.tipo_bot < 0):
 		_aviso("%s  »%s  %s" % [b.nome, " cabeça »" if cabeca else "", a.nome] if b else "%s caiu" % a.nome)
 
 
@@ -499,25 +730,29 @@ func _recarregou(id: int) -> void:
 
 
 @rpc("authority", "unreliable")
-func _tiro(id: int, ate: Vector3, normal: Vector3, tipo: int) -> void:
+func _tiro(id: int, pontos: PackedVector3Array, normais: PackedVector3Array, tipos: PackedByteArray) -> void:
 	var j: Jogador = jogadores.get(id)
 	var b: Boneco = _bonecos.get(id)
 	if j == null or b == null:
 		return
 	b.atirou()
-	_mostrar_tiro(b.boca(), ate, normal, tipo)
+	for i in pontos.size():
+		_mostrar_tiro(b.boca(), pontos[i], normais[i], tipos[i], i == 0)
 	Som.em(j.arma.som_tiro, b.boca(), 4, j.arma.barulho)
 
 
-func _mostrar_tiro(de: Vector3, ate: Vector3, normal: Vector3, tipo: int) -> void:
-	_efeitos.clarao(de)
+func _mostrar_tiro(de: Vector3, ate: Vector3, normal: Vector3, tipo: int, com_som := true) -> void:
+	if com_som:
+		_efeitos.clarao(de)
 	_efeitos.risco(de, ate)
 	if tipo == EM_CORPO:
 		_efeitos.impacto(ate, normal, Color(0.7, 0.08, 0.1), false)
-		Som.em(Som.pegar("impacto_corpo"), ate, 0, 25)
+		if com_som:
+			Som.em(Som.pegar("impacto_corpo"), ate, 0, 25)
 	elif tipo < PISOS.size():
 		_efeitos.impacto(ate, normal, Color(1.2, 0.9, 0.4) if tipo == 2 else Color(0.6, 0.55, 0.5), true)
-		Som.em(Som.pegar("impacto_metal" if tipo == 2 else "impacto_parede"), ate, -3, 25)
+		if com_som:
+			Som.em(Som.pegar("impacto_metal" if tipo == 2 else "impacto_parede"), ate, -3, 25)
 
 
 ## Resposta imediata do proprio jogador, sem esperar o host.
@@ -525,16 +760,29 @@ func _sentir(c: Comando) -> void:
 	if eu.disparou:
 		_visao.atirou()
 		Som.aqui(eu.arma.som_tiro, -3)
-		var m := 0.6 if eu.mirando else 1.0
-		controle.coice(eu.arma.coice_vertical * m, eu.arma.coice_lateral * m)
-		var r := _raio_mundo(eu.olhos(), eu.direcao_tiro(c), eu.arma.alcance)
-		_mostrar_tiro(_visao.boca(), eu.olhos() + eu.direcao_tiro(c) * float(r["dist"]), r["normal"], r["tipo"])
-		if hud:
-			hud.atirou()
+		if eu.arma.tipo == DadosArma.Tipo.FOGO:
+			var m := 0.6 if eu.mirando else 1.0
+			controle.coice(eu.arma.coice_vertical * m, eu.arma.coice_lateral * m)
+			for k in eu.arma.chumbos:
+				var dir := eu.direcao_tiro(c, k)
+				var r := _raio_mundo(eu.olhos(), dir, eu.arma.alcance)
+				_mostrar_tiro(_visao.boca(), eu.olhos() + dir * float(r["dist"]), r["normal"], r["tipo"], k == 0)
+			if hud:
+				hud.atirou()
 	if eu.clicou_seco:
 		Som.aqui(eu.arma.som_seco, -6)
 	if eu.comecou_recarga:
 		Som.aqui(eu.arma.som_recarga, -6)
+	if eu.trocou:
+		Som.aqui(Som.pegar("troca"), -6)
+
+
+func _rodar_arma(para: int) -> void:
+	for k in range(1, 3):
+		var l := posmod(eu.lugar + para * k, 3)
+		if eu.armas[l] != Catalogo.NADA:
+			controle.pedir_arma(l + 1)
+			return
 
 
 func _passos(j: Jogador, x: Dictionary) -> void:
@@ -567,7 +815,7 @@ func _passos(j: Jogador, x: Dictionary) -> void:
 # --- quadro a quadro
 
 func _process(dt: float) -> void:
-	if eu == null:
+	if eu == null or pausada:
 		return
 	var f := Engine.get_physics_interpolation_fraction()
 	if not sou_host():
@@ -587,6 +835,7 @@ func _process(dt: float) -> void:
 			_interpolar(j, x)
 			b.position = j.position
 		b.rotation.y = j.giro
+		b.segurar(j.arma)
 		b.animar(dt, x["vel"], j.altura, j.inclinacao, j.vivo(), j.recarga > 0)
 		if agora > x["prox_luz"]:
 			x["prox_luz"] = agora + 0.12
@@ -603,8 +852,11 @@ func _process(dt: float) -> void:
 		_visao.position = _visao.position.lerp(eu.position + Vector3(0, 0.35, 0), minf(1, dt * 6))
 		_visao.rotation.z = lerpf(_visao.rotation.z, 0.9, minf(1, dt * 5))
 	_visao.mostrar_arma(eu.vivo())
+	if _arma_na_mao != eu.arma:
+		_arma_na_mao = eu.arma
+		_visao.equipar(eu.arma)
 	var v := Vector2(eu.velocity.x, eu.velocity.z).length() if eu.no_chao else 0.0
-	var rec := 1.0 - (eu.recarga - f) / float(eu.arma.recarga_ticks()) if eu.recarga > 0 else 0.0
+	var rec := 1.0 - (eu.recarga - f) / float(eu.ticks_recarga()) if eu.recarga > 0 else 0.0
 	_visao.animar(dt, v, eu.mirando, clampf(rec, 0, 1), controle.arrasto, eu.no_chao)
 	controle.arrasto = Vector2.ZERO
 	controle.zoom = _visao.fov / float(Ajustes.ler("campo_visao"))
@@ -614,7 +866,7 @@ func _process(dt: float) -> void:
 	_visao.iluminar((x["luz"] as Color) * 0.75 + Color(0.08, 0.08, 0.1))
 	controle.freio_mira = _freio() if controle.toque and Ajustes.ler("assistencia") else 1.0
 	if hud:
-		hud.atualizar(eu, tick)
+		hud.atualizar(self)
 
 
 ## Cliente: poe o corpo de outro jogador onde ele estava 100 ms atras.
@@ -644,7 +896,7 @@ func _freio() -> float:
 	var dir := -_visao.basis.z
 	for id: int in _bonecos:
 		var j: Jogador = jogadores[id]
-		if not j.vivo():
+		if not j.vivo() or j.equipe == eu.equipe:
 			continue
 		var para: Vector3 = _bonecos[id].position + Vector3.UP * 1.1 - de
 		if para.length() < 30.0 and dir.angle_to(para) < 0.035 + 0.35 / maxf(para.length(), 1.0) \

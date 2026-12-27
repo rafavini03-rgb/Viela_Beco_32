@@ -4,6 +4,8 @@ extends Control
 ## Com editando ligado, arrastar move o botao em vez de jogar.
 
 signal pausar
+signal trocar
+signal loja
 signal escolhido(nome: String)
 
 ## nome -> [posicao, raio em pontos, rotulo, botao do Comando]
@@ -14,12 +16,17 @@ const BOTOES := {
 	"pular": [Vector2(0.93, 0.85), 48.0, "PULA", Comando.PULAR],
 	"agachar": [Vector2(0.68, 0.88), 44.0, "AGACHA", Comando.AGACHAR],
 	"recarregar": [Vector2(0.79, 0.5), 40.0, "RECARGA", Comando.RECARREGAR],
+	"trocar": [Vector2(0.67, 0.68), 38.0, "ARMA", 0],
+	"usar": [Vector2(0.58, 0.72), 40.0, "USA", Comando.USAR],
+	"loja": [Vector2(0.88, 0.1), 34.0, "LOJA", 0],
 	"pausa": [Vector2(0.955, 0.08), 30.0, "II", 0],
 }
 const FIXAM := ["mirar", "agachar"]  # um toque liga, outro desliga
 
 var editando := false
 var selecionado := ""
+## Botoes que nao servem agora e por isso somem.
+var ocultos: Array[String] = []
 var mover := Vector2.ZERO
 
 var _dedos := {}     # indice -> nome do botao, "olhar" ou "alavanca"
@@ -65,6 +72,12 @@ func botoes() -> int:
 	return r
 
 
+func esconder(quais: Array[String]) -> void:
+	if quais != ocultos:
+		ocultos = quais
+		queue_redraw()
+
+
 func tirar_arrasto() -> Vector2:
 	var a := _arrasto
 	_arrasto = Vector2.ZERO
@@ -83,6 +96,8 @@ func _em(p: Vector2) -> String:
 	var melhor := ""
 	var perto := 1.15
 	for n: String in BOTOES:
+		if n in ocultos and not editando:
+			continue
 		var d := _dados(n)
 		var r: float = p.distance_to(d[0]) / d[1]
 		if r < perto:
@@ -112,8 +127,8 @@ func _apertou(i: int, p: Vector2) -> void:
 			_dedos[i] = n
 			escolhido.emit(n)
 		return
-	if n == "pausa":
-		pausar.emit()
+	if n in ["pausa", "trocar", "loja"]:
+		{"pausa": pausar, "trocar": trocar, "loja": loja}[n].emit()
 		return
 	if n == "" and p.x < size.x * 0.4:
 		n = "alavanca" if p.y > size.y * 0.35 else ""
@@ -159,6 +174,8 @@ func _draw() -> void:
 		a = maxf(0.35, Ajustes.ler("toque_opacidade"))
 	var fonte := get_theme_default_font()
 	for n: String in BOTOES:
+		if n in ocultos and not editando:
+			continue
 		var d := _dados(n)
 		var r: float = d[1]
 		var ligado: bool = _ligados.has(n) or n in _dedos.values() or (n == "alavanca" and _correr)

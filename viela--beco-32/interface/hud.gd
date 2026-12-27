@@ -8,6 +8,11 @@ var _vida := Estilo.texto("100", 44)
 var _balas := Estilo.texto("12", 44)
 var _reserva := Estilo.texto("/ 60", 22, Estilo.FRACO)
 var _arma := Estilo.texto("", 16, Estilo.FRACO)
+var _colete := Estilo.texto("", 18, Color(0.5, 0.75, 1))
+var _dinheiro := Estilo.texto("", 26, Estilo.LARANJA)
+var _onda := Estilo.texto("", 26)
+var _dica := Estilo.texto("", 20)
+var _luneta := false
 var _avisos := VBoxContainer.new()
 var _centro := Estilo.texto("", 26)
 var _fps := Estilo.texto("", 15, Estilo.FRACO)
@@ -29,6 +34,8 @@ func _ready() -> void:
 	esq.add_theme_constant_override("separation", -6)
 	esq.add_child(Estilo.texto("VIDA", 16, Estilo.FRACO))
 	esq.add_child(_vida)
+	esq.add_child(_colete)
+	esq.add_child(_dinheiro)
 	_por(esq, PRESET_TOP_LEFT if toque else PRESET_BOTTOM_LEFT)
 	var dir := VBoxContainer.new()
 	dir.add_theme_constant_override("separation", -6)
@@ -45,6 +52,13 @@ func _ready() -> void:
 	_centro.set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
 	_centro.grow_horizontal = GROW_DIRECTION_BOTH
 	_centro.position.y = 170
+	for l: Label in [_onda, _dica]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		add_child(l)
+		l.set_anchors_and_offsets_preset(PRESET_CENTER_TOP if l == _onda else PRESET_CENTER)
+		l.grow_horizontal = GROW_DIRECTION_BOTH
+	_onda.position.y = 96 if toque else 16
+	_dica.position.y += 90
 	add_child(_fps)
 	_fps.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT, PRESET_MODE_MINSIZE, 14)
 	_fps.grow_horizontal = GROW_DIRECTION_BEGIN
@@ -60,16 +74,29 @@ func _por(c: Control, onde: int) -> void:
 	c.grow_vertical = GROW_DIRECTION_BEGIN if onde in [PRESET_BOTTOM_LEFT, PRESET_BOTTOM_RIGHT] else GROW_DIRECTION_END
 
 
-func atualizar(eu: Jogador, tick: int) -> void:
+func atualizar(p: Partida) -> void:
+	var eu := p.eu
+	var tick := p.tick
 	_eu = eu
+	_luneta = p._visao.na_luneta() and eu.vivo()
+	_colete.visible = eu.colete != Catalogo.NADA
+	if _colete.visible:
+		_colete.text = "%s  %d" % [Catalogo.COLETES[eu.colete].nome, ceili(eu.colete_vida)]
+	_dinheiro.text = "R$ %d" % eu.dinheiro
+	_modo(p)
+	_dica.text = _texto_dica(p)
 	_vida.text = str(ceili(eu.vida))
 	_vida.modulate = Color(1, 0.4, 0.35) if eu.vida <= 30 else Color.WHITE
 	_arma.text = eu.arma.nome
 	_balas.text = str(eu.pente)
-	_balas.modulate = Color(1, 0.4, 0.35) if eu.pente <= 3 else Color.WHITE
+	_balas.modulate = Color(1, 0.4, 0.35) if eu.pente <= eu.arma.pente / 4.0 else Color.WHITE
 	_reserva.text = "/ %d" % eu.reserva
+	_balas.visible = eu.arma.tipo == DadosArma.Tipo.FOGO
+	_reserva.visible = _balas.visible
 	if _ruim:
 		_centro.text = "Conexão instável…"
+	elif p.estado.get("fase") == "fim":
+		_centro.text = ""
 	elif not eu.vivo():
 		_centro.text = "Você caiu. Voltando em %d…" % maxi(1, ceili((eu.renasce_em - tick) / 60.0)) if eu.renasce_em > 0 else "Você caiu. Voltando…"
 	elif eu.recarga > 0:
@@ -79,6 +106,33 @@ func atualizar(eu: Jogador, tick: int) -> void:
 	_fps.visible = Ajustes.ler("mostrar_fps")
 	if _fps.visible:
 		_fps.text = "%d FPS" % Engine.get_frames_per_second()
+
+
+func _modo(p: Partida) -> void:
+	var e := p.estado
+	_onda.visible = e.get("modo") == "waves"
+	if not _onda.visible:
+		return
+	if e["fase"] == "intervalo":
+		var s := maxi(0, ceili((e["ate"] - p.tick) / 60.0))
+		_onda.text = "Onda %d em %d s" % [e["onda"] + 1, s]
+	else:
+		_onda.text = "Onda %d  ·  faltam %d" % [e["onda"], e["faltam"]]
+		if e["tem_chefe"]:
+			_onda.text += "  ·  chefe"
+
+
+func _texto_dica(p: Partida) -> String:
+	if not p.eu.vivo():
+		return ""
+	var toque := Ajustes.usa_toque()
+	if p.estado.get("modo") == "waves":
+		var g := p.portao_perto(p.eu)
+		if g:
+			return "%s: abrir %s por R$ %d" % ["USA" if toque else Ajustes.nome_tecla("usar"), p.mapa.zonas[g.zona], g.preco]
+	if not toque and p.loja_aberta(p.eu) and p.estado.get("modo") == "waves":
+		return "%s: loja" % Ajustes.nome_tecla("loja") + ("" if p.estado["fase"] != "intervalo" else "   ·   Enter: chamar a onda")
+	return ""
 
 
 func conexao_ruim(v: bool) -> void:
@@ -132,8 +186,14 @@ func _draw() -> void:
 				draw_arc(c, 90, a - 0.35, a + 0.35, 12, Color(1, 0.25, 0.2, _dano), 7)
 	if _eu == null or not _eu.vivo():
 		return
-	if not _eu.mirando:
-		var g := 7 + _abre * 9 + Vector2(_eu.velocity.x, _eu.velocity.z).length() * 1.6
+	if _luneta:
+		var r := size.y * 0.42
+		draw_arc(c, r + size.x * 0.5, 0, TAU, 96, Color.BLACK, size.x)
+		draw_arc(c, r, 0, TAU, 96, Color(0.1, 0.1, 0.12), 5)
+		draw_line(c - Vector2(r, 0), c + Vector2(r, 0), Color(0, 0, 0, 0.8), 2)
+		draw_line(c - Vector2(0, r), c + Vector2(0, r), Color(0, 0, 0, 0.8), 2)
+	elif not _eu.mirando:
+		var g := 7 + _abre * 9 + Vector2(_eu.velocity.x, _eu.velocity.z).length() * 1.6 + _eu.arma.dispersao * 3.0
 		for d: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
 			draw_line(c + d * (g - 1), c + d * (g + 10), Color(0, 0, 0, 0.6), 4)
 			draw_line(c + d * g, c + d * (g + 9), Color(1, 1, 1, 0.9), 2)

@@ -19,10 +19,19 @@ func nascimento(j: Jogador) -> Transform3D:
 	return partida.mapa.nascimento("A" if j.equipe == 0 else "B", partida.jogadores.values())
 
 
+## Chamado a cada tick, antes da simulacao.
+func tick() -> void:
+	pass
+
+
+func usa_portoes() -> bool:
+	return false
+
+
 func pode_ferir(_autor: Jogador, _alvo: Jogador) -> bool:
 	return true
 
 
 ## Devolve em quantos segundos o jogador renasce. Negativo: nao renasce.
-func ao_morrer(_alvo: Jogador, _autor: Jogador) -> float:
+func ao_morrer(_alvo: Jogador, _autor: Jogador, _cabeca: bool) -> float:
 	return 3.0
