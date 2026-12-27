@@ -59,7 +59,9 @@ func _host() -> void:
 	var m: ModoPvp = p.modo
 	var b: Array[Jogador] = p.pessoas().filter(func(j: Jogador) -> bool: return j != p.eu)
 	confere(b[0].equipe == 1 and b[1].equipe == 1 and p.eu.equipe == 0, "equipes respeitadas")
-	confere(p.jogadores.values().all(func(j: Jogador) -> bool: return j.dinheiro == ModoDisputa.DADOS.dinheiro_inicial), "todos com o mesmo dinheiro")
+	# Quem carregou antes pode ja ter comprado a submetralhadora: o preco dela conta como dinheiro
+	confere(p.jogadores.values().all(func(j: Jogador) -> bool:
+		return j.dinheiro + (Catalogo.ARMAS[2].preco if j.armas[2] == 2 else 0) == ModoDisputa.DADOS.dinheiro_inicial), "todos com o mesmo dinheiro")
 	confere(not m.pode_ferir(b[0], b[1]) and not m.pode_ferir(p.eu, b[0]), "sem fogo amigo, e quem nasceu esta protegido")
 	await ticks(170)
 	confere(m.pode_ferir(p.eu, b[0]), "a protecao acaba")

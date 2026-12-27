@@ -110,7 +110,11 @@ func _ready() -> void:
 			var antes := eu.dinheiro
 			await toque_em("usar")
 			confere(antes - eu.dinheiro == g.preco and p.mapa.zona_aberta(zona), "abriu %s por R$ %d" % [p.mapa.zonas[zona], g.preco])
-			await ticks(5)
+			# A navegacao atualiza em outra linha de execucao: no jogo leva uns 35 ms, mas aqui os
+			# ticks passam mais rapido que o relogio. Espera por tempo de verdade
+			var ate := Time.get_ticks_msec() + 2000
+			while chega(p.mapa._bots[zona][0], largo) > 0.8 and Time.get_ticks_msec() < ate:
+				await get_tree().physics_frame
 		for b: Vector3 in p.mapa._bots[zona]:
 			var falta := chega(b, largo)
 			if falta > 0.8:

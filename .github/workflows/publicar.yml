@@ -61,8 +61,10 @@ jobs:
           jogo 145 --toque --multi --sistema-falso=Android --porta=25301 --nome=Ana --papel=a $T/salas.gd > sala_a.txt 2>&1 & f=$!
           jogo 145 --entrar=127.0.0.1 --porta=25301 --nome=Beto --papel=b $T/salas.gd > sala_b.txt 2>&1 & g=$!
           wait $e || ok=1; wait $f || ok=1; wait $g || ok=1; wait $a || ok=1; wait $c || ok=1; wait $d || ok=1
-          grep -hE "ok  |FALHA|RESULTADO|HOST" solo.txt host.txt cliente.txt waves.txt capture.txt sala_h.txt sala_a.txt sala_b.txt || true
-          if grep -h -A3 "SCRIPT ERROR" solo.txt host.txt cliente.txt waves.txt capture.txt sala_h.txt sala_a.txt sala_b.txt; then ok=1; fi
+          # Muitos inimigos em quinas sorteadas: nenhum pode prender e parar de atirar
+          timeout 120 ~/godot/godot --headless --fixed-fps 60 --main-pack ../teste.pck -- --sem-ajustes --waves --voltas=1 $T/bots_presos.gd > presos.txt 2>&1 || ok=1
+          grep -hE "ok  |FALHA|RUIM|RESULTADO|HOST" solo.txt host.txt cliente.txt waves.txt capture.txt sala_h.txt sala_a.txt sala_b.txt presos.txt || true
+          if grep -h -A3 "SCRIPT ERROR" solo.txt host.txt cliente.txt waves.txt capture.txt sala_h.txt sala_a.txt sala_b.txt presos.txt; then ok=1; fi
           exit $ok
       - name: Conferir se a versão já saiu
         id: v
