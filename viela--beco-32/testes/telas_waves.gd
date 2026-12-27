@@ -25,8 +25,8 @@ func _ready() -> void:
 	await foto("b_loja")
 	p.comprar(Catalogo.Item.COLETE, 1)
 	raiz._fechar_loja()
-	por(p.eu, Vector3(0, 0.02, 15))
-	mirar(Vector3(0, 1.5, 0))
+	por(p.eu, lugar(0, 0.02, 15))
+	mirar(lugar(0, 1.5, 0))
 	for i in range(2, 6):
 		p.eu.dinheiro = 9000
 		p.comprar(Catalogo.Item.ARMA, i)
@@ -45,7 +45,7 @@ func _ready() -> void:
 	await foto("e_faca")
 	Input.action_release("atirar")
 	var g := p.mapa.portoes[0]
-	por(p.eu, g.position + Vector3(0, 0.05, 1.9))
+	por(p.eu, g.transform * Vector3(0, 0.05, 1.9))
 	mirar(g.position + Vector3.UP * 1.4)
 	p.controle.pedir_arma(2)
 	await ticks(30)
@@ -54,7 +54,7 @@ func _ready() -> void:
 	confere(g.aberto, "botao USA abre o portao")
 	await ticks(100)
 	await foto("g_aberto")
-	por(p.eu, Vector3(0, 0.02, 19))
+	por(p.eu, lugar(0, 0.02, 19))
 	p.controle.giro = 0
 	p.controle.inclinacao = 0
 	for i in 7:

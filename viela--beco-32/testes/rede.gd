@@ -22,8 +22,8 @@ func _host() -> void:
 		await ticks(5)
 	var o: Jogador = p.jogadores.values()[1]
 	print("HOST: entrou ", o.nome)
-	por(p.eu, Vector3(0, 0.02, 17))
-	por(o, Vector3(0, 0.02, 9))
+	por(p.eu, lugar(0, 0.02, 17))
+	por(o, lugar(0, 0.02, 9))
 	var i := 0
 	while p.jogadores.size() > 1 and i < 60 * 32:
 		# Anda de lado: o cliente tem de acertar um alvo em movimento
@@ -32,7 +32,7 @@ func _host() -> void:
 		i += 1
 		await get_tree().physics_frame
 		if p.eu.mortes > 0 and i % 60 == 0 and p.eu.vivo() and p.eu.position.z < 15:
-			por(p.eu, Vector3(0, 0.02, 17))
+			por(p.eu, lugar(0, 0.02, 17))
 		if i == 60 * int(Ajustes.arg("cai-em", "999")):
 			print("HOST: fechando de proposito")
 			OS.kill(OS.get_process_id())
@@ -43,7 +43,7 @@ func _host() -> void:
 func _cliente() -> void:
 	var host: Jogador = p.jogadores[1]
 	await ticks(60)
-	confere(p.eu.position.distance_to(Vector3(0, 0, 9)) < 1.0, "host me colocou em %v" % p.eu.position)
+	confere(p.eu.position.distance_to(lugar(0, 0, 9)) < 1.0, "host me colocou em %v" % p.eu.position)
 	if Ajustes.tem_arg("espera-queda"):
 		var ini := Time.get_ticks_msec()
 		var m: String = await Rede.encerrado
@@ -53,7 +53,7 @@ func _cliente() -> void:
 		fim()
 		return
 	var c0 := p.correcoes
-	var t := await trilha([Vector3(0, 0, 2), Vector3(0, 0, -1.8), Vector3(0, 3, -8.6), Vector3(0, 0, -1.5), Vector3(0, 0, 9)], true)
+	var t := await trilha(rota([Vector3(0, 0, 2), Vector3(0, 0, -1.8), Vector3(0, 3, -8.6), Vector3(0, 0, -1.5), Vector3(0, 0, 9)]), true)
 	confere(t == -1, "subiu e desceu a escadaria prevendo o movimento")
 	for k in 3:
 		await toque_em("pular", 5)
@@ -62,7 +62,7 @@ func _cliente() -> void:
 	var acertos := 0
 	for k in 10:
 		var vida := host.vida
-		mirar(p._bonecos[1].position + Vector3(0, 0.9, 0))
+		mirar(p._bonecos[1].position + Vector3(0, 1.2, 0))  # acima do caixote do Largo
 		await toque_em("atirar")
 		await ticks(26)
 		if host.vida < vida: acertos += 1
@@ -71,7 +71,7 @@ func _cliente() -> void:
 	confere(not host.vivo(), "host caiu")
 	var l: Lampada = p.mapa.lampadas[0]
 	for o in p.mapa.lampadas:
-		if o.position.distance_to(Vector3(0.65, 2.6, 4)) < 0.5: l = o
+		if o.position.distance_to(lugar(0.65, 2.6, 4)) < 0.5: l = o
 	mirar(l.global_position)
 	await ticks(4)
 	await toque_em("atirar")

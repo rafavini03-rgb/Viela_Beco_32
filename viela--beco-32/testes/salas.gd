@@ -43,8 +43,8 @@ func _ready() -> void:
 
 ## Poe os dois frente a frente no Largo.
 func _duelo(a: Jogador, b: Jogador) -> void:
-	por(a, Vector3(0, 0.02, 16))
-	por(b, Vector3(0, 0.02, 10))
+	por(a, lugar(0, 0.02, 16))
+	por(b, lugar(0, 0.02, 10))
 
 
 func _host() -> void:

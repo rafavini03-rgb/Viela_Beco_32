@@ -49,7 +49,7 @@ func _ready() -> void:
 	raiz._fechar_opcoes()
 	raiz.menu.treinar.emit()
 	await comecar()
-	por(p.eu, Vector3(0, 0.02, 15))
+	por(p.eu, lugar(0, 0.02, 15))
 	p.controle.giro = 0
 	p.controle.inclinacao = 0
 	await ticks(5)

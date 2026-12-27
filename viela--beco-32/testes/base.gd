@@ -1,6 +1,8 @@
 extends Node
 ## Ajuda dos roteiros automaticos: anda, mira, aperta e confere.
 
+const Torto := preload("res://testes/torto.gd")
+
 var p: Partida
 var falhas := 0
 
@@ -12,6 +14,23 @@ func comecar() -> void:
 	if p.eu == null:
 		await p.pronta
 	await ticks(20)
+
+
+## Lugar do mapa, com as medidas da planta reta usada em ferramentas/gerar_mapa.py.
+func lugar(x: float, y: float, z: float) -> Vector3:
+	return Torto.em(Vector3(x, y, z))
+
+
+## Pontos da planta reta viram um caminho com um ponto a cada 1,5 m, que acompanha as curvas.
+func rota(pontos: Array) -> Array:
+	var r := [Torto.em(pontos[0])]
+	for i in range(1, pontos.size()):
+		var a: Vector3 = pontos[i - 1]
+		var b: Vector3 = pontos[i]
+		var n := maxi(1, int(Vector2(b.x - a.x, b.z - a.z).length() / 1.5))
+		for k in n:
+			r.append(Torto.em(a.lerp(b, (k + 1.0) / n)))
+	return r
 
 
 func ticks(n: int) -> void:

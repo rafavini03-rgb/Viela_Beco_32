@@ -47,8 +47,8 @@ func _ready() -> void:
 
 	print("VISAO E ENERGIA")
 	eu.vida_base = 60000; eu.vida = 60000
-	var alvo := Vector3(0, 3.05, -13)
-	var posto := Vector3(0, 3.05, -21)
+	var alvo := lugar(0, 3.05, -13)
+	var posto := lugar(0, 3.05, -21)
 	por(eu, alvo)
 	await ticks(20)
 	var luz := p.luz_do(eu)
@@ -80,9 +80,9 @@ func _ready() -> void:
 	print("AUDICAO")
 	for caso: Array in [["correr", 7.0, true], ["correr", 13.0, false], ["", 7.0, false]]:
 		limpar()
-		por(eu, Vector3(-5, 6.05, -40))
+		por(eu, lugar(-5, 6.05, -40))
 		await ticks(20)
-		v = vigia(Vector3(-5 + 0.0, 6.05, -40 - caso[1]), 0.0)
+		v = vigia(lugar(-5, 6.05, -40 - caso[1]), 0.0)
 		v._base = 0
 		if caso[0]: Input.action_press(caso[0])
 		p.controle.giro = -PI / 2
@@ -92,13 +92,15 @@ func _ready() -> void:
 		Input.action_release("frente")
 		if caso[0]: Input.action_release(caso[0])
 	limpar()
-	por(eu, Vector3(0, 0.02, 15))
-	v = vigia(Vector3(0, 3.05, -11), 0.0)
-	mirar(Vector3(0, 30, 10))
+	# Do Campinho ao Mirante ha linha livre; parede no caminho abafaria o tiro
+	por(eu, lugar(0, 6.05, -31.5))
+	v = vigia(lugar(0, 9.05, -51), 0.0)
+	v._base = 0
+	mirar(lugar(0, 30, 10))
 	await toque_em("atirar")
 	await ticks(10)
-	confere(v.estado == e.BUSCA, "tiro de pistola a 26 m poe em busca")
-	por(eu, Vector3(0, 9.05, -64))
+	confere(v.estado == e.BUSCA, "tiro de pistola a 20 m poe em busca")
+	por(eu, lugar(0, 0.02, 15))
 	n = 0
 	while v.estado != e.PATRULHA and n < 60 * 60:
 		n += 1
@@ -109,22 +111,22 @@ func _ready() -> void:
 	limpar()
 	var cx := p.mapa.caixas[3]
 	por(eu, cx.frente() + Vector3.UP * 0.1)
-	v = vigia(Vector3(6, 3.05, -20.5), 0.0, [Vector3(6, 3, -20.5)])
+	v = vigia(lugar(6, 3.05, -20.5), 0.0, [lugar(6, 3, -20.5)])
 	await ticks(5)
 	await toque_em("usar")
 	confere(not cx.ligada and p.mapa.lampadas.all(func(l: Lampada) -> bool: return l.acesa == (l.setor != 3)), "USAR apaga so a %s" % p.mapa.setores[3])
 	confere(v.estado == e.SUSPEITA and v._caixa == 3, "um vigia vai religar")
-	por(eu, Vector3(0, 0.02, 15))
+	por(eu, lugar(0, 0.02, 15))
 	n = 0
 	while not cx.ligada and n < 1800:
 		n += 1
 		await ticks(1)
 	confere(cx.ligada, "religou em %.0f s" % (n / 60.0))
 	limpar()
-	por(eu, Vector3(0, 6.05, -39))
-	v = vigia(Vector3(0, 6.05, -40.4), 0.0)
+	por(eu, lugar(0, 6.05, -39))
+	v = vigia(lugar(0, 6.05, -40.4), 0.0)
 	v._base = 0
-	var outro := vigia(Vector3(8, 6.05, -40), -PI / 2)
+	var outro := vigia(lugar(8, 6.05, -40), -PI / 2)
 	outro._base = -PI / 2
 	p.controle.giro = 0
 	p.controle.pedir_arma(1)
@@ -133,12 +135,12 @@ func _ready() -> void:
 	await toque_em("atirar")
 	confere(not v.j.vivo() and outro.estado == e.PATRULHA, "faca elimina em silencio")
 	Input.action_release("agachar")
-	por(eu, Vector3(0, 0.02, 15))
-	outro.ronda = [Vector3(1.5, 6, -40)]
+	por(eu, lugar(0, 0.02, 15))
+	outro.ronda = [lugar(1.5, 6, -40)]
 	await ticks(600)
 	confere(v.j.has_meta("achado"), "o colega acha o corpo")
 	limpar()
-	v = vigia(Vector3(0, 0.05, 9), PI)
+	v = vigia(lugar(0, 0.05, 9), PI)
 	var vida := eu.vida
 	await ticks(400)
 	confere(eu.vida < vida and v.estado == e.COMBATE, "em combate atira: %.0f de dano" % (vida - eu.vida))

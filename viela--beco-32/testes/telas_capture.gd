@@ -22,7 +22,7 @@ func _ready() -> void:
 	await ticks(5)
 	await tocar(t, "usar")
 	confere(not cx.ligada, "botao USA desliga a caixa")
-	por(p.eu, Vector3(0, 3.05, -10.5))
+	por(p.eu, lugar(0, 3.05, -10.5))
 	p.controle.giro = 0
 	p.controle.inclinacao = 0
 	await ticks(20)

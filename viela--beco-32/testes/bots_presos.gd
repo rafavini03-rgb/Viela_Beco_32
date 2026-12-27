@@ -2,12 +2,12 @@ extends "res://testes/base.gd"
 ## Procura inimigos que prendem em quinas ou quase nao atiram. Rode com --waves e --fixed-fps 60.
 ## --semente=N muda o sorteio. Cada caso: um bot, um jogador parado em lugar aberto, 10 segundos.
 
-const ALVOS := [Vector3(0, 0.02, 12), Vector3(0, 0.02, 2), Vector3(0, 3.05, -14), Vector3(0, 6.05, -40)]
 
 
 func _ready() -> void:
 	seed(int(Ajustes.arg("semente", "1")))
 	await comecar()
+	var alvos := [lugar(0, 0.02, 12), lugar(0, 0.02, 2), lugar(0, 3.05, -14), lugar(0, 6.05, -40)]
 	var eu := p.eu
 	eu.vida_base = 60000
 	p.modo._ate = 1 << 30
@@ -17,11 +17,11 @@ func _ready() -> void:
 	var ruins := 0
 	for volta in int(Ajustes.arg("voltas", "2")):
 		for i in range(1, 7):
-			for alvo: Vector3 in ALVOS:
+			for alvo: Vector3 in alvos:
 				eu.vida = 60000
 				por(eu, alvo)
-				var de := Vector3(1, 0.02, 19)
-				if volta > 0 or alvo != ALVOS[0]:
+				var de := lugar(1, 0.02, 19)
+				if volta > 0 or alvo != alvos[0]:
 					var a := randf() * TAU
 					de = p.mapa.chao_perto(alvo + Vector3(cos(a), 0, sin(a)) * randf_range(4, 9))
 				var b := p.criar_bot(TiposBot.LISTA[i], de, 1)

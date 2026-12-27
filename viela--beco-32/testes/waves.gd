@@ -31,8 +31,8 @@ func _ready() -> void:
 	p.comprar(Catalogo.Item.ARMA, 4)
 	confere(eu.armas[2] == Catalogo.NADA and eu.dinheiro == ModoWaves.DADOS.dinheiro_inicial, "sem dinheiro, sem fuzil")
 	eu.dinheiro = 100000
-	por(eu, Vector3(0, 0.02, 19))
-	mirar(Vector3(0, 1.6, 10))
+	por(eu, lugar(0, 0.02, 19))
+	mirar(lugar(0, 1.6, 10))
 	for i in range(2, 6):
 		var antes := eu.dinheiro
 		p.comprar(Catalogo.Item.ARMA, i)
@@ -98,14 +98,14 @@ func _ready() -> void:
 	confere(eu.vida == 80, "curativo")
 
 	print("PORTOES E CAMINHOS")
-	var largo := Vector3(0, 0, 9)
+	var largo := lugar(0, 0, 9)
 	for zona in range(0, 4):
 		if zona > 0:
 			var g: Portao = null
 			for o in p.mapa.portoes:
 				if o.zona == zona and g == null: g = o
 			confere(not p.mapa.zona_aberta(zona) and chega(largo, p.mapa._bots[zona][0]) > 2.0, "%s fechado" % p.mapa.zonas[zona])
-			por(eu, g.position + Vector3(0, 0.05, 1.2))
+			por(eu, g.transform * Vector3(0, 0.05, 1.2))
 			await ticks(3)
 			var antes := eu.dinheiro
 			await toque_em("usar")
@@ -126,7 +126,7 @@ func _ready() -> void:
 	eu.vida = 60000
 	eu.colete = Catalogo.NADA
 	for zona in range(0, 4):
-		por(eu, Vector3(0, 0.02, 15))
+		por(eu, lugar(0, 0.02, 15))
 		for k in 2:
 			var de: Vector3 = p.mapa._bots[zona][k * (p.mapa._bots[zona].size() - 1)]
 			var b := p.criar_bot(TiposBot.LISTA[0], de, 1)
@@ -142,8 +142,8 @@ func _ready() -> void:
 			limpar()
 	print("BOTS ATIRAM")
 	for i in range(1, 7):
-		por(eu, Vector3(0, 0.02, 12))
-		var b := p.criar_bot(TiposBot.LISTA[i], Vector3(1, 0.02, 19), 1)
+		por(eu, lugar(0, 0.02, 12))
+		var b := p.criar_bot(TiposBot.LISTA[i], lugar(1, 0.02, 19), 1)
 		var v := eu.vida
 		await ticks(600)
 		confere(eu.vida < v, "%s: %.0f de dano por segundo" % [b.nome, (v - eu.vida) / 10])

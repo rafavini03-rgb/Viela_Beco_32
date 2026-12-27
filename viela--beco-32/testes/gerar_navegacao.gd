@@ -14,7 +14,7 @@ func _initialize() -> void:
 			c.shape = BoxShape3D.new()
 			c.shape.size = Vector3(int(String(no.name).get_slice("_", 3)) / 10.0, 4, 0.16)
 			g.add_child(c)
-			g.position = no.position + Vector3.UP * 2
+			g.transform = no.transform.translated(Vector3.UP * 2)
 			raiz.add_child(g)
 	await process_frame
 	var m := NavigationMesh.new()
