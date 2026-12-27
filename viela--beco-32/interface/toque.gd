@@ -20,6 +20,7 @@ const BOTOES := {
 	"usar": [Vector2(0.58, 0.72), 40.0, "USA", Comando.USAR],
 	"ordem": [Vector2(0.55, 0.9), 40.0, "REFÉM", Comando.ORDEM],
 	"loja": [Vector2(0.88, 0.1), 34.0, "LOJA", 0],
+	"placar": [Vector2(0.81, 0.1), 34.0, "PLACAR", 0],
 	"pausa": [Vector2(0.955, 0.08), 30.0, "II", 0],
 }
 const FIXAM := ["mirar", "agachar"]  # um toque liga, outro desliga
@@ -77,6 +78,10 @@ func esconder(quais: Array[String]) -> void:
 	if quais != ocultos:
 		ocultos = quais
 		queue_redraw()
+
+
+func segurando(nome: String) -> bool:
+	return nome in _dedos.values()
 
 
 func tirar_arrasto() -> Vector2:

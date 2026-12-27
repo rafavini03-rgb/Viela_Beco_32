@@ -1,7 +1,7 @@
 extends Control
 ## Raiz do jogo: troca entre menu, carregamento e partida.
 ##
-## Argumentos depois de "--": --treino, --host, --entrar=IP, --porta=N, --nome=X, --toque,
+## Argumentos depois de "--": --treino, --host (abre a sala; com --modo=X ja comeca), --entrar=IP, --multi, --porta=N, --nome=X, --toque,
 ## --sem-ajustes. Em builds de teste, --roteiro=res://testes/x.gd dirige o jogo sozinho.
 
 var menu := Menu.new()
@@ -15,6 +15,9 @@ var _editor: Control
 var _loja: Loja
 var _fim: Control
 var _modo: GDScript = ModoLivre
+var _sala: Sala
+var _tabela: Placar  # a do fim, que ainda recebe os ultimos numeros
+var _modos := {"equipes": ModoPvp, "todos": ModoPvp, "bots": ModoBots, "livre": ModoLivre}
 
 
 func _ready() -> void:
@@ -41,7 +44,7 @@ func _ready() -> void:
 	menu.hospedar.connect(_hospedar)
 	menu.entrar.connect(_entrar)
 	menu.opcoes.connect(_abrir_opcoes)
-	Rede.conectado.connect(_abrir)
+	Rede.sala_mudou.connect(_sala_mudou)
 	Rede.encerrado.connect(_voltar)
 	var porta := int(Ajustes.arg("porta", str(Ajustes.ler("porta"))))
 	if Ajustes.tem_arg("waves"):
@@ -51,7 +54,11 @@ func _ready() -> void:
 	elif Ajustes.tem_arg("treino"):
 		menu.treinar.emit()
 	elif Ajustes.tem_arg("host"):
+		if Ajustes.tem_arg("modo"):
+			Rede.regras["modo"] = Ajustes.arg("modo")
 		_hospedar(porta)
+		if Ajustes.tem_arg("modo"):
+			Rede.comecar()
 	elif Ajustes.tem_arg("entrar"):
 		_entrar(Ajustes.arg("entrar"), porta)
 	if OS.is_debug_build() and Ajustes.tem_arg("roteiro"):
@@ -73,12 +80,41 @@ func _jogar_capture() -> void:
 
 
 func _hospedar(porta: int) -> void:
-	_modo = ModoLivre
 	var erro := Rede.hospedar(porta)
 	if erro:
+		menu.procurar()
 		menu.avisar(erro)
-	else:
-		_abrir()
+
+
+## A sala mandou novidades: abre a partida, volta para a espera ou so atualiza a lista.
+func _sala_mudou() -> void:
+	if Rede.sala["em_jogo"]:
+		if partida == null:
+			if _sala:
+				_sala.queue_free()
+				_sala = null
+			_modo = _modos.get(Rede.sala["regras"]["modo"], ModoLivre)
+			_abrir()
+	elif partida:
+		# O host espera os outros sairem antes de desmontar a partida
+		var velha := partida
+		if Rede.sou_host():
+			velha.pausada = true
+			await get_tree().create_timer(0.5).timeout
+		if partida == velha:
+			_limpar()
+			_mostrar_sala()
+	elif _sala == null:
+		_mostrar_sala()
+
+
+func _mostrar_sala() -> void:
+	menu.hide()
+	menu.ocupado(false)
+	menu.avisar("")
+	_sala = Sala.new()
+	_sala.sair.connect(_voltar)
+	_camada.add_child(_sala)
 
 
 func _entrar(ip: String, porta: int) -> void:
@@ -129,13 +165,21 @@ func _comecou() -> void:
 
 func _voltar(motivo := "") -> void:
 	Rede.sair()
+	_limpar()
+	menu.show()
+	menu.ocupado(false)
+	menu.procurar()
+	menu.avisar(motivo)
+
+
+func _limpar() -> void:
 	if partida:
 		partida.hud.queue_free()
 		partida.controle.ativo = false
 		remove_child(partida)
 		partida.queue_free()
 		partida = null
-	for n: Node in [_toque, _pausa, _opcoes, _editor, _loja, _fim]:
+	for n: Node in [_toque, _pausa, _opcoes, _editor, _loja, _fim, _sala]:
 		if is_instance_valid(n):
 			n.queue_free()
 	_toque = null
@@ -144,13 +188,13 @@ func _voltar(motivo := "") -> void:
 	_editor = null
 	_loja = null
 	_fim = null
+	_sala = null
 	_carregar.hide()
-	menu.show()
-	menu.ocupado(false)
-	menu.avisar(motivo)
 
 
 func _process(_dt: float) -> void:
+	if _fim and partida and is_instance_valid(_tabela):
+		_tabela.atualizar(partida)
 	if _toque and partida and partida.eu:
 		var ocultos: Array[String] = []
 		var eu := partida.eu
@@ -161,6 +205,9 @@ func _process(_dt: float) -> void:
 			ocultos.append("ordem")
 		if not partida.loja_aberta(partida.eu):
 			ocultos.append("loja")
+		if not partida.estado.has("meta"):
+			ocultos.append("placar")
+		partida.hud.segurou_placar = _toque.segurando("placar")
 		_toque.esconder(ocultos)
 
 
@@ -195,6 +242,9 @@ func _estado() -> void:
 	partida.controle.ativo = false
 	if _toque:
 		_toque.hide()
+	if partida.estado.has("meta"):
+		_fim_disputa(partida.estado)
+		return
 	if partida.estado["modo"] == "capture":
 		_fim_capture(partida.estado)
 		return
@@ -210,6 +260,33 @@ func _estado() -> void:
 		_voltar()
 		_jogar_waves()))
 	v.add_child(Estilo.botao("Menu", _voltar))
+
+
+func _fim_disputa(e: Dictionary) -> void:
+	if _pausa:
+		_pausa.queue_free()
+		_pausa = null
+	var eu := partida.eu
+	var titulo := "Empate"
+	if e["modo"] == "bots":
+		titulo = "Missão cumprida" if e["venceu"] else "A equipe caiu"
+	elif e["vencedor"] != -1:
+		if e["modo"] == "equipes":
+			titulo = "%s venceram" % Placar.EQUIPES[e["vencedor"]]
+		else:
+			titulo = "Você venceu" if e["vencedor"] == eu.id else "%s venceu" % (partida.jogadores[e["vencedor"]].nome if partida.jogadores.has(e["vencedor"]) else "Quem saiu")
+	var v := _caixa(titulo)
+	_fim = v.get_parent().get_parent()
+	if e["modo"] == "bots":
+		v.add_child(Estilo.texto("Derrubados: %d de %d" % [e["derrubados"], e["meta"]], 20))
+	_tabela = Placar.new()
+	v.add_child(_tabela)
+	_tabela.atualizar(partida)
+	if Rede.sou_host():
+		v.add_child(Estilo.botao("Voltar para a sala", Rede.terminar))
+	else:
+		v.add_child(Estilo.texto("Voltando para a sala…", 18, Estilo.FRACO))
+	v.add_child(Estilo.botao("Fechar a sala" if Rede.sou_host() else "Sair da sala", _voltar))
 
 
 func _fim_capture(e: Dictionary) -> void:
@@ -291,6 +368,8 @@ func _pausar() -> void:
 			v.add_child(Estilo.texto("Seu IP: " + ", ".join(Rede.meus_ips()), 16, Estilo.FRACO))
 	v.add_child(Estilo.botao("Continuar", _continuar))
 	v.add_child(Estilo.botao("Opções", _abrir_opcoes))
+	if Rede.ativo and Rede.sou_host():
+		v.add_child(Estilo.botao("Acabar e voltar para a sala", Rede.terminar))
 	v.add_child(Estilo.botao("Fechar a sala" if Rede.ativo and Rede.sou_host() else "Sair da partida", _voltar))
 
 

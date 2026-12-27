@@ -15,6 +15,9 @@ var _dica := Estilo.texto("", 20)
 var _luneta := false
 var _alerta := Estilo.texto("", 22)
 var _luz := Estilo.texto("", 16)
+var _placar := Placar.new()
+## O dedo esta no botao de placar.
+var segurou_placar := false
 var _marcas: Array = []  # [posicao na tela, texto, cor]
 var _avisos := VBoxContainer.new()
 var _centro := Estilo.texto("", 26)
@@ -64,6 +67,11 @@ func _ready() -> void:
 	_onda.position.y = 96 if toque else 16
 	_dica.position.y += 90
 	_alerta.position.y = _onda.position.y + 36
+	_placar.hide()
+	add_child(_placar)
+	_placar.set_anchors_and_offsets_preset(PRESET_CENTER)
+	_placar.grow_horizontal = GROW_DIRECTION_BOTH
+	_placar.grow_vertical = GROW_DIRECTION_BOTH
 	add_child(_fps)
 	_fps.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT, PRESET_MODE_MINSIZE, 14)
 	_fps.grow_horizontal = GROW_DIRECTION_BEGIN
@@ -81,7 +89,6 @@ func _por(c: Control, onde: int) -> void:
 
 func atualizar(p: Partida) -> void:
 	var eu := p.eu
-	var tick := p.tick
 	_eu = eu
 	_luneta = p._visao.na_luneta() and eu.vivo()
 	_colete.visible = eu.colete != Catalogo.NADA
@@ -91,6 +98,7 @@ func atualizar(p: Partida) -> void:
 	_modo(p)
 	_dica.text = _texto_dica(p)
 	_capture(p)
+	_disputa(p)
 	_vida.text = str(ceili(eu.vida))
 	_vida.modulate = Color(1, 0.4, 0.35) if eu.vida <= 30 else Color.WHITE
 	_arma.text = eu.arma.nome
@@ -104,7 +112,7 @@ func atualizar(p: Partida) -> void:
 	elif p.estado.get("fase") == "fim":
 		_centro.text = ""
 	elif not eu.vivo():
-		_centro.text = "Você caiu. Voltando em %d…" % maxi(1, ceili((eu.renasce_em - tick) / 60.0)) if eu.renasce_em > 0 else "Você caiu. Voltando…"
+		_centro.text = "Você caiu. Voltando em %d…" % maxi(1, ceili((eu.renasce_em - p.agora()) / 60.0)) if eu.renasce_em > 0 else "Você caiu. As vidas acabaram." if p.estado.get("vidas", 1) <= 0 else "Você caiu. Voltando…"
 	elif eu.recarga > 0:
 		_centro.text = "Recarregando"
 	else:
@@ -126,6 +134,29 @@ func _modo(p: Partida) -> void:
 		_onda.text = "Onda %d  ·  faltam %d" % [e["onda"], e["faltam"]]
 		if e["tem_chefe"]:
 			_onda.text += "  ·  chefe"
+
+
+func _disputa(p: Partida) -> void:
+	var e := p.estado
+	if not e.has("meta"):
+		return
+	_onda.visible = true
+	if e["modo"] == "bots":
+		_onda.text = "Derrubados %d de %d  ·  vidas da equipe: %d" % [e["derrubados"], e["meta"], e["vidas"]]
+	else:
+		var s := clampi(ceili((e["ate"] - p.agora()) / 60.0), 0, 5999)
+		if e["modo"] == "equipes":
+			_onda.text = "Vermelhos %d  x  %d Azuis" % e["pontos"]
+			_onda.modulate = Placar.cor(p.eu.equipe)
+		else:
+			var melhor := 0
+			for j in p.pessoas():
+				melhor = maxi(melhor, j.abates)
+			_onda.text = "Você %d  ·  líder %d" % [p.eu.abates, melhor]
+		_onda.text += "  ·  meta %d  ·  %d:%02d" % [e["meta"], s / 60, s % 60]
+	_placar.visible = e["fase"] != "fim" and (Input.is_action_pressed("placar") or segurou_placar or not p.eu.vivo())
+	if _placar.visible:
+		_placar.atualizar(p)
 
 
 func _capture(p: Partida) -> void:
@@ -190,6 +221,8 @@ func _texto_dica(p: Partida) -> String:
 			return "%s: desligar a luz (%s)" % [t, p.mapa.setores[cx.setor]]
 		if not toque and p.loja_aberta(p.eu):
 			return "%s: loja" % Ajustes.nome_tecla("loja")
+	if not toque and p.estado.has("meta") and p.loja_aberta(p.eu):
+		return "%s: loja  (%d s)" % [Ajustes.nome_tecla("loja"), ceili((p.eu.loja_ate - p.tick) / 60.0)]
 	if not toque and p.loja_aberta(p.eu) and p.estado.get("modo") == "waves":
 		return "%s: loja" % Ajustes.nome_tecla("loja") + ("" if p.estado["fase"] != "intervalo" else "   ·   Enter: chamar a onda")
 	return ""

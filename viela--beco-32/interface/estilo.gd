@@ -26,6 +26,8 @@ static func tema() -> Theme:
 			t.set_stylebox(e, tipo, s)
 	for tipo: String in ["Button", "OptionButton", "Label", "CheckButton", "LineEdit"]:
 		t.set_color("font_color", tipo, TEXTO)
+	for e: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		t.set_stylebox(e, "CheckButton", caixa(Color.TRANSPARENT, 6))
 	t.set_stylebox("panel", "PanelContainer", caixa(FUNDO, 24))
 	t.set_stylebox("normal", "LineEdit", caixa(Color(0.03, 0.025, 0.06), 10))
 	t.set_stylebox("panel", "TabContainer", caixa(Color(0, 0, 0, 0.25), 14))
@@ -89,7 +91,11 @@ static func deslizar(nome: String, chave: String, de: float, ate: float, passo: 
 static func chave(nome: String, qual: String) -> HBoxContainer:
 	var c := CheckButton.new()
 	c.button_pressed = Ajustes.ler(qual)
-	c.toggled.connect(func(v: bool) -> void: Ajustes.gravar(qual, v))
+	var dizer := func(v: bool) -> void: c.text = "Ligado" if v else "Desligado"
+	dizer.call(c.button_pressed)
+	c.toggled.connect(func(v: bool) -> void:
+		dizer.call(v)
+		Ajustes.gravar(qual, v))
 	return linha(nome, c)
 
 
