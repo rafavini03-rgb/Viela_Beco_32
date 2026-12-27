@@ -1,0 +1,658 @@
+class_name Partida
+extends Node
+## Uma partida em andamento. O host simula todos e decide tiros, dano e lampadas. O cliente
+## preve o proprio corpo, corrige quando o host discorda e ve os outros 100 ms no passado.
+
+signal pronta
+signal carregando(fracao: float)
+
+const TICKS_POR_FOTO := 2   # 30 fotos por segundo
+const ATRASO_VISTA := 6.0   # em ticks: 100 ms
+const VOLTA_MAXIMA := 24.0  # ate 400 ms de compensacao de atraso
+const REENVIO := 4          # comandos repetidos por pacote, contra perda
+const CREDITO_MAX := 15.0
+const ARMAS: Array[DadosArma] = [preload("res://armas/pistola.tres")]
+const PISOS := ["concreto", "terra", "metal", "madeira"]
+const EM_CORPO := 10
+const EM_LAMPADA := 11
+const EM_NADA := 12
+
+var mapa: Mapa
+var modo: Modo
+var cena_mapa: PackedScene = preload("res://mapas/beco/beco.tscn")
+var jogadores := {}   # id -> Jogador
+var eu: Jogador
+var controle := Controle.new()
+var hud: Hud
+var tick := 0         # host: tick da partida; cliente: numero do comando
+var correcoes := 0    # quantas vezes a previsao foi refeita, para diagnostico
+
+var _tela := TelaPS1.new()
+var _mundo := Node3D.new()
+var _efeitos := Efeitos.new()
+var _visao := Visao.new()
+var _bonecos := {}
+var _extras := {}     # id -> dados visuais: posicao anterior, passos, luz, amostras
+var _prontos: Array[int] = []
+var _carregada := false
+var _guardados: Array = []   # cliente: [Comando, estado]
+var _vista := 0.0
+var _ultima_foto := 0
+var _desvio := Vector3.ZERO
+var _sem_foto := 0.0
+
+
+func _ready() -> void:
+	add_child(_tela)
+	_tela.quadro.add_child(_mundo)
+	var amb := WorldEnvironment.new()
+	amb.environment = Environment.new()
+	amb.environment.background_mode = Environment.BG_COLOR
+	amb.environment.background_color = Color(0.05, 0.04, 0.09)
+	_mundo.add_child(amb)
+	_mundo.add_child(_efeitos)
+	_visao.position = Vector3(0, 9, 24)
+	_mundo.add_child(_visao)
+	_visao.current = true
+	var ceu := MeshInstance3D.new()
+	var esfera := SphereMesh.new()
+	esfera.radius = 120
+	esfera.height = 240
+	esfera.radial_segments = 16
+	esfera.rings = 8
+	ceu.mesh = esfera
+	var mc := ShaderMaterial.new()
+	mc.shader = preload("res://visual/ceu.gdshader")
+	ceu.material_override = mc
+	_mundo.add_child(ceu)
+	add_child(controle)
+	Rede.jogador_saiu.connect(_saiu)
+	mapa = cena_mapa.instantiate()
+	_mundo.add_child(mapa)
+	await mapa.acender(func(f: float) -> void: carregando.emit(f))
+	_carregada = true
+	if Rede.sou_host():
+		modo = ModoLivre.new()
+		modo.partida = self
+		add_child(modo)
+		criar_jogador(1, Rede.perfis[1]["nome"], modo.equipe_para(1))
+		modo.iniciar()
+		_comecar(1)
+	else:
+		_estou_pronto.rpc_id(1)
+
+
+func sou_host() -> bool:
+	return Rede.sou_host()
+
+
+# --- entrada e saida de jogadores
+
+func criar_jogador(id: int, nome: String, equipe: int) -> Jogador:
+	var j := Jogador.new()
+	j.id = id
+	j.nome = nome
+	j.equipe = equipe
+	j.name = "J%d" % id
+	_mundo.add_child(j)
+	j.equipar(ARMAS[0])
+	jogadores[id] = j
+	_extras[id] = {"antes": Vector3.ZERO, "passo": 0.0, "luz": Color.WHITE, "prox_luz": 0.0, "amostras": [], "vel": Vector3.ZERO, "chao": true}
+	if id != multiplayer.get_unique_id():
+		var b := Boneco.new()
+		_mundo.add_child(b)
+		b.montar(nome, equipe, j.arma)
+		_bonecos[id] = b
+	if sou_host():
+		_nascer(j)
+		for p in _prontos:
+			_entrou.rpc_id(p, id, nome, equipe)
+	return j
+
+
+@rpc("any_peer", "reliable")
+func _estou_pronto() -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if not multiplayer.is_server() or id in _prontos or not Rede.perfis.has(id):
+		return
+	if not _carregada or modo == null:
+		# O host ainda monta o mapa: atende assim que terminar
+		await get_tree().create_timer(0.3).timeout
+		if Rede.perfis.has(id):
+			_atender(id)
+		return
+	_atender(id)
+
+
+func _atender(id: int) -> void:
+	if modo == null:
+		await get_tree().create_timer(0.3).timeout
+		if Rede.perfis.has(id):
+			_atender(id)
+		return
+	if id in _prontos:
+		return
+	var j := criar_jogador(id, Rede.perfis[id]["nome"], modo.equipe_para(id))
+	var lista := []
+	for o: Jogador in jogadores.values():
+		lista.append([o.id, o.nome, o.equipe])
+	var quebradas := PackedInt32Array()
+	for l in mapa.lampadas:
+		if not l.acesa:
+			quebradas.append(l.indice)
+	_prontos.append(id)
+	_situacao.rpc_id(id, lista, quebradas, tick)
+	_nasceu.rpc_id(id, j.position, j.giro)
+	_todos(_aviso, ["%s entrou" % j.nome])
+
+
+@rpc("authority", "reliable")
+func _situacao(lista: Array, quebradas: PackedInt32Array, tick_host: int) -> void:
+	for d: Array in lista:
+		criar_jogador(d[0], d[1], d[2])
+	for i in quebradas:
+		mapa.quebrar(i)
+	_vista = tick_host - ATRASO_VISTA
+	_comecar(multiplayer.get_unique_id())
+
+
+func _comecar(id: int) -> void:
+	eu = jogadores[id]
+	controle.giro = eu.giro
+	_visao.equipar(eu.arma)
+	pronta.emit()
+
+
+@rpc("authority", "reliable")
+func _entrou(id: int, nome: String, equipe: int) -> void:
+	if not jogadores.has(id):
+		criar_jogador(id, nome, equipe)
+
+
+func _saiu(id: int) -> void:
+	_prontos.erase(id)
+	if not sou_host() or not jogadores.has(id):
+		return
+	var nome: String = jogadores[id].nome
+	_remover(id)
+	_todos(_partiu, [id])
+	_todos(_aviso, ["%s saiu" % nome])
+
+
+@rpc("authority", "reliable")
+func _partiu(id: int) -> void:
+	if jogadores.has(id):
+		_remover(id)
+
+
+func _remover(id: int) -> void:
+	jogadores[id].queue_free()
+	jogadores.erase(id)
+	_extras.erase(id)
+	if _bonecos.has(id):
+		_bonecos[id].queue_free()
+		_bonecos.erase(id)
+
+
+## Host: executa aqui e em cada cliente que ja terminou de carregar.
+func _todos(metodo: Callable, args: Array) -> void:
+	metodo.callv(args)
+	for p in _prontos:
+		callv("rpc_id", [p, metodo.get_method()] + args)
+
+
+func _para(id: int, metodo: Callable, args: Array) -> void:
+	if id == 1:
+		metodo.callv(args)
+	elif id in _prontos:
+		callv("rpc_id", [id, metodo.get_method()] + args)
+
+
+# --- simulacao
+
+func _physics_process(_dt: float) -> void:
+	if eu == null:
+		return
+	tick += 1
+	for id: int in jogadores:
+		_extras[id]["antes"] = (jogadores[id] as Jogador).position
+	if sou_host():
+		_tick_host()
+	else:
+		_tick_cliente()
+	for id: int in jogadores:
+		_passos(jogadores[id], _extras[id])
+
+
+func _meu_comando() -> Comando:
+	var c := controle.coletar()
+	c.tick = tick
+	c.vista = float(tick) if sou_host() else _vista
+	return c.arredondado()
+
+
+func _tick_host() -> void:
+	for j: Jogador in jogadores.values():
+		if j.renasce_em > 0 and tick >= j.renasce_em:
+			_nascer(j)
+		if j == eu:
+			var c := _meu_comando()
+			_simular(j, c)
+			_sentir(c)
+		elif j.id < 0:
+			_simular(j, _comando_treino())
+		else:
+			# O credito cresce 1 por tick: adiantar o relogio nao deixa ninguem mais rapido
+			j.credito = minf(j.credito + 1.0, CREDITO_MAX)
+			var n := 1 if j.fila.size() < 5 else 2
+			while n > 0 and not j.fila.is_empty() and j.credito >= 1.0:
+				n -= 1
+				j.credito -= 1.0
+				_simular(j, j.fila.pop_front())
+		if j.vivo() and j.position.y < mapa.fundo:
+			_ferir(j, null, 999, false)
+	for j: Jogador in jogadores.values():
+		j.historico.append([tick, j.position, j.altura])
+		if j.historico.size() > 40:
+			j.historico.pop_front()
+	if tick % TICKS_POR_FOTO == 0 and not _prontos.is_empty():
+		var b := PackedByteArray()
+		b.resize(5 + jogadores.size() * Jogador.TAM_ESTADO)
+		b.encode_u32(0, tick)
+		b.encode_u8(4, jogadores.size())
+		var em := 5
+		for j: Jogador in jogadores.values():
+			j.gravar_estado(b, em)
+			em += Jogador.TAM_ESTADO
+		for p in _prontos:
+			_foto.rpc_id(p, b)
+
+
+func _simular(j: Jogador, c: Comando) -> void:
+	j.ultimo_cmd = c.tick
+	j.simular(c)
+	if j.disparou:
+		_resolver_tiro(j, c)
+	if j.comecou_recarga:
+		for p in _prontos:
+			if p != j.id:
+				_recarregou.rpc_id(p, j.id)
+		if j != eu:
+			_recarregou(j.id)
+
+
+## Boneco de treino: anda de um lado para o outro.
+func _comando_treino() -> Comando:
+	var c := Comando.new()
+	c.tick = tick
+	c.giro = PI
+	c.mover.x = 0.45 * signf(sin(tick / 90.0))
+	return c
+
+
+func _tick_cliente() -> void:
+	var c := _meu_comando()
+	eu.simular(c)
+	eu.ultimo_cmd = c.tick
+	_sentir(c)
+	var estado := PackedByteArray()
+	estado.resize(Jogador.TAM_ESTADO)
+	eu.gravar_estado(estado, 0)
+	_guardados.append([c, estado])
+	if _guardados.size() > 180:
+		_guardados.pop_front()
+	var n := mini(REENVIO, _guardados.size())
+	var b := PackedByteArray()
+	b.resize(n * Comando.TAMANHO)
+	for i in n:
+		(_guardados[_guardados.size() - n + i][0] as Comando).escrever(b, i * Comando.TAMANHO)
+	_comandos.rpc_id(1, b)
+
+
+@rpc("any_peer", "unreliable")
+func _comandos(b: PackedByteArray) -> void:
+	var j: Jogador = jogadores.get(multiplayer.get_remote_sender_id())
+	if not multiplayer.is_server() or j == null or b.size() > Comando.TAMANHO * 8 or b.size() % Comando.TAMANHO != 0:
+		return
+	var ultimo := j.ultimo_cmd if j.fila.is_empty() else j.fila[-1].tick
+	for em in range(0, b.size(), Comando.TAMANHO):
+		var c := Comando.ler(b, em)
+		if c.tick > ultimo and j.fila.size() < 20:
+			j.fila.append(c)
+			ultimo = c.tick
+
+
+@rpc("authority", "unreliable_ordered")
+func _foto(b: PackedByteArray) -> void:
+	if eu == null:
+		return
+	var t := b.decode_u32(0)
+	if t <= _ultima_foto:
+		return
+	_ultima_foto = t
+	_sem_foto = 0.0
+	var erro := (t - ATRASO_VISTA) - _vista
+	_vista += erro if absf(erro) > 20.0 else erro * 0.05
+	for i in b.decode_u8(4):
+		var em := 5 + i * Jogador.TAM_ESTADO
+		var j: Jogador = jogadores.get(b.decode_s32(em))
+		if j == null:
+			continue
+		j.vida = b.decode_u8(em + 33)
+		if j == eu:
+			_conferir(b.slice(em, em + Jogador.TAM_ESTADO))
+		else:
+			var a: Array = _extras[j.id]["amostras"]
+			a.append([t, b.slice(em, em + Jogador.TAM_ESTADO)])
+			if a.size() > 30:
+				a.pop_front()
+
+
+## Volta ao estado do host e refaz os comandos que ele ainda nao viu.
+func _conferir(foto: PackedByteArray) -> void:
+	var visto := foto.decode_u32(4)
+	while not _guardados.is_empty() and (_guardados[0][0] as Comando).tick < visto:
+		_guardados.pop_front()
+	if _guardados.is_empty() or (_guardados[0][0] as Comando).tick != visto:
+		return
+	if not Jogador.diverge(_guardados[0][1], 0, foto, 0):
+		return
+	correcoes += 1
+	var antes := eu.position
+	eu.ler_estado(foto, 0)
+	_guardados[0][1] = foto
+	for i in range(1, _guardados.size()):
+		eu.simular(_guardados[i][0])
+		eu.ultimo_cmd = _guardados[i][0].tick
+		eu.gravar_estado(_guardados[i][1], 0)
+	var d := antes - eu.position
+	_desvio = _desvio + d if d.length() < 2.0 else Vector3.ZERO
+	_extras[eu.id]["antes"] = eu.position
+
+
+# --- tiros e dano (host)
+
+func _resolver_tiro(j: Jogador, c: Comando) -> void:
+	var de := j.olhos()
+	var dir := j.direcao_tiro(c)
+	var r := _raio_mundo(de, dir, j.arma.alcance)
+	var dist: float = r["dist"]
+	var alvo: Jogador = null
+	var cabeca := false
+	var quando := clampf(c.vista, tick - VOLTA_MAXIMA, tick)
+	for o: Jogador in jogadores.values():
+		if o == j or not o.vivo():
+			continue
+		var p := o.no_passado(quando)
+		var a := Jogador.acertar(de, dir, p[0], p[1])
+		if a[0] >= 0.0 and a[0] < dist:
+			dist = a[0]
+			alvo = o
+			cabeca = a[1]
+	var ate := de + dir * dist
+	var tipo: int = EM_CORPO if alvo else r["tipo"]
+	var normal: Vector3 = -dir if alvo else r["normal"]
+	for p in _prontos:
+		if p != j.id:
+			_tiro.rpc_id(p, j.id, ate, normal, tipo)
+	if j != eu:
+		_tiro(j.id, ate, normal, tipo)
+	if alvo:
+		if modo.pode_ferir(j, alvo):
+			_ferir(alvo, j, j.arma.dano_a(dist) * (j.arma.multiplicador_cabeca if cabeca else 1.0), cabeca)
+	elif tipo == EM_LAMPADA:
+		_todos(_quebrou, [r["lampada"]])
+
+
+func _raio_mundo(de: Vector3, dir: Vector3, alcance: float) -> Dictionary:
+	var q := PhysicsRayQueryParameters3D.create(de, de + dir * alcance, 1 | 4)
+	var r := mapa.get_world_3d().direct_space_state.intersect_ray(q)
+	if r.is_empty():
+		return {"dist": alcance, "tipo": EM_NADA, "normal": -dir}
+	var s := {"dist": de.distance_to(r["position"]), "normal": r["normal"], "tipo": 0}
+	if r["collider"] is Lampada:
+		s["tipo"] = EM_LAMPADA
+		s["lampada"] = r["collider"].indice
+	else:
+		s["tipo"] = PISOS.find(Mapa.piso_de(r["collider"]))
+	return s
+
+
+func _ferir(alvo: Jogador, autor: Jogador, dano: float, cabeca: bool) -> void:
+	alvo.vida = maxf(alvo.vida - dano, 0)
+	var morreu := not alvo.vivo()
+	_para(alvo.id, _levei, [autor.position if autor else alvo.position])
+	if autor:
+		_para(autor.id, _acertei, [cabeca, morreu])
+	if morreu:
+		alvo.mortes += 1
+		if autor:
+			autor.abates += 1
+		var s := modo.ao_morrer(alvo, autor)
+		alvo.renasce_em = tick + roundi(s * 60) if s >= 0 else 0
+		_todos(_morreu, [alvo.id, autor.id if autor else 0, cabeca])
+
+
+func _nascer(j: Jogador) -> void:
+	var t := modo.nascimento(j)
+	j.position = t.origin
+	j.velocity = Vector3.ZERO
+	j.giro = t.basis.get_euler().y
+	j.vida = 100
+	j.altura = Jogador.ALTURA
+	j.equipar(j.arma)
+	j.renasce_em = 0
+	j.historico.clear()
+	j.force_update_transform()
+	if _extras.has(j.id):
+		_extras[j.id]["antes"] = j.position
+	_para(j.id, _nasceu, [j.position, j.giro])
+
+
+# --- eventos para quem ve
+
+@rpc("authority", "reliable")
+func _nasceu(_pos: Vector3, giro: float) -> void:
+	controle.giro = fposmod(giro, TAU)
+	controle.inclinacao = 0
+
+
+@rpc("authority", "reliable")
+func _aviso(texto: String) -> void:
+	if hud:
+		hud.avisar(texto)
+
+
+@rpc("authority", "reliable")
+func _quebrou(i: int) -> void:
+	mapa.quebrar(i)
+
+
+@rpc("authority", "reliable")
+func _morreu(alvo: int, autor: int, cabeca: bool) -> void:
+	var a: Jogador = jogadores.get(alvo)
+	var b: Jogador = jogadores.get(autor)
+	if a:
+		_aviso("%s  »%s  %s" % [b.nome, " cabeça »" if cabeca else "", a.nome] if b else "%s caiu" % a.nome)
+
+
+@rpc("authority", "reliable")
+func _levei(de: Vector3) -> void:
+	Som.aqui(Som.pegar("dano"), -4)
+	_visao.tremer(1.0)
+	if hud:
+		hud.levou_dano(de)
+
+
+@rpc("authority", "reliable")
+func _acertei(cabeca: bool, matou: bool) -> void:
+	Som.aqui(Som.pegar("acerto"), 0.0 if cabeca or matou else -6.0)
+	if hud:
+		hud.acertou(cabeca, matou)
+
+
+@rpc("authority", "unreliable")
+func _recarregou(id: int) -> void:
+	var j: Jogador = jogadores.get(id)
+	if j:
+		Som.em(j.arma.som_recarga, j.position + Vector3.UP, -4, 18)
+
+
+@rpc("authority", "unreliable")
+func _tiro(id: int, ate: Vector3, normal: Vector3, tipo: int) -> void:
+	var j: Jogador = jogadores.get(id)
+	var b: Boneco = _bonecos.get(id)
+	if j == null or b == null:
+		return
+	b.atirou()
+	_mostrar_tiro(b.boca(), ate, normal, tipo)
+	Som.em(j.arma.som_tiro, b.boca(), 4, j.arma.barulho)
+
+
+func _mostrar_tiro(de: Vector3, ate: Vector3, normal: Vector3, tipo: int) -> void:
+	_efeitos.clarao(de)
+	_efeitos.risco(de, ate)
+	if tipo == EM_CORPO:
+		_efeitos.impacto(ate, normal, Color(0.7, 0.08, 0.1), false)
+		Som.em(Som.pegar("impacto_corpo"), ate, 0, 25)
+	elif tipo < PISOS.size():
+		_efeitos.impacto(ate, normal, Color(1.2, 0.9, 0.4) if tipo == 2 else Color(0.6, 0.55, 0.5), true)
+		Som.em(Som.pegar("impacto_metal" if tipo == 2 else "impacto_parede"), ate, -3, 25)
+
+
+## Resposta imediata do proprio jogador, sem esperar o host.
+func _sentir(c: Comando) -> void:
+	if eu.disparou:
+		_visao.atirou()
+		Som.aqui(eu.arma.som_tiro, -3)
+		var m := 0.6 if eu.mirando else 1.0
+		controle.coice(eu.arma.coice_vertical * m, eu.arma.coice_lateral * m)
+		var r := _raio_mundo(eu.olhos(), eu.direcao_tiro(c), eu.arma.alcance)
+		_mostrar_tiro(_visao.boca(), eu.olhos() + eu.direcao_tiro(c) * float(r["dist"]), r["normal"], r["tipo"])
+		if hud:
+			hud.atirou()
+	if eu.clicou_seco:
+		Som.aqui(eu.arma.som_seco, -6)
+	if eu.comecou_recarga:
+		Som.aqui(eu.arma.som_recarga, -6)
+
+
+func _passos(j: Jogador, x: Dictionary) -> void:
+	var d := j.position - (x["antes"] as Vector3)
+	var plano := Vector2(d.x, d.z).length()
+	if not j.vivo() or plano > 0.5:
+		return
+	var chao := j.no_chao
+	var pousou: bool = chao and not x["chao"] and j.velocity.y > -0.5
+	x["chao"] = chao
+	if not chao:
+		return
+	x["passo"] += plano
+	var v := plano * 60.0
+	if x["passo"] < (1.5 if v < 4.5 else 2.0) and not pousou:
+		return
+	x["passo"] = 0.0
+	var q := PhysicsRayQueryParameters3D.create(j.position + Vector3.UP * 0.4, j.position + Vector3.DOWN * 0.6, 1)
+	var r := mapa.get_world_3d().direct_space_state.intersect_ray(q)
+	if r.is_empty():
+		return
+	var som := Som.pegar("passo_%s_%d" % [Mapa.piso_de(r["collider"]), randi() % 3])
+	var baixo := j.altura < Jogador.ALTURA - 0.2
+	if j == eu:
+		Som.aqui(som, -22.0 if baixo else -13.0 if v < 4.5 else -8.0)
+	else:
+		Som.em(som, j.position, -12.0 if baixo else 0.0 if v < 4.5 else 4.0, 6.0 if baixo else 16.0 if v < 4.5 else 26.0)
+
+
+# --- quadro a quadro
+
+func _process(dt: float) -> void:
+	if eu == null:
+		return
+	var f := Engine.get_physics_interpolation_fraction()
+	if not sou_host():
+		_vista += dt * 60.0
+		_sem_foto += dt
+		if hud:
+			hud.conexao_ruim(_sem_foto > 1.5)
+	var agora := Time.get_ticks_msec() / 1000.0
+	for id: int in _bonecos:
+		var j: Jogador = jogadores[id]
+		var x: Dictionary = _extras[id]
+		var b: Boneco = _bonecos[id]
+		if sou_host():
+			b.position = (x["antes"] as Vector3).lerp(j.position, f)
+			x["vel"] = j.velocity
+		else:
+			_interpolar(j, x)
+			b.position = j.position
+		b.rotation.y = j.giro
+		b.animar(dt, x["vel"], j.altura, j.inclinacao, j.vivo(), j.recarga > 0)
+		if agora > x["prox_luz"]:
+			x["prox_luz"] = agora + 0.12
+			x["luz"] = mapa.luz_em(b.position + Vector3.UP * 1.1)
+		b.iluminar(x["luz"])
+	# Camera: mira do quadro atual, corpo entre os dois ultimos ticks
+	_desvio = _desvio.lerp(Vector3.ZERO, minf(1, dt * 14))
+	var x: Dictionary = _extras[eu.id]
+	var olho := (x["antes"] as Vector3).lerp(eu.position, f) + Vector3(0, eu.altura - 0.13, 0) + _desvio
+	if eu.vivo():
+		_visao.position = olho
+		_visao.rotation = Vector3(controle.inclinacao, controle.giro, 0)
+	else:
+		_visao.position = _visao.position.lerp(eu.position + Vector3(0, 0.35, 0), minf(1, dt * 6))
+		_visao.rotation.z = lerpf(_visao.rotation.z, 0.9, minf(1, dt * 5))
+	_visao.mostrar_arma(eu.vivo())
+	var v := Vector2(eu.velocity.x, eu.velocity.z).length() if eu.no_chao else 0.0
+	var rec := 1.0 - (eu.recarga - f) / float(eu.arma.recarga_ticks()) if eu.recarga > 0 else 0.0
+	_visao.animar(dt, v, eu.mirando, clampf(rec, 0, 1), controle.arrasto, eu.no_chao)
+	controle.arrasto = Vector2.ZERO
+	controle.zoom = _visao.fov / float(Ajustes.ler("campo_visao"))
+	if agora > x["prox_luz"]:
+		x["prox_luz"] = agora + 0.1
+		x["luz"] = mapa.luz_em(_visao.position)
+	_visao.iluminar((x["luz"] as Color) * 0.75 + Color(0.08, 0.08, 0.1))
+	controle.freio_mira = _freio() if controle.toque and Ajustes.ler("assistencia") else 1.0
+	if hud:
+		hud.atualizar(eu, tick)
+
+
+## Cliente: poe o corpo de outro jogador onde ele estava 100 ms atras.
+func _interpolar(j: Jogador, x: Dictionary) -> void:
+	var a: Array = x["amostras"]
+	while a.size() > 2 and a[1][0] <= _vista:
+		a.pop_front()
+	if a.is_empty():
+		return
+	var p: PackedByteArray = a[0][1]
+	j.ler_estado(p, 0)
+	x["vel"] = j.velocity
+	if a.size() > 1:
+		var q: PackedByteArray = a[1][1]
+		var t := clampf((_vista - a[0][0]) / float(a[1][0] - a[0][0]), 0, 1)
+		var fim := Jogador.ler_pos(q, 0)
+		if j.position.distance_to(fim) < 2.0:
+			j.position = j.position.lerp(fim, t)
+		j.giro = lerp_angle(j.giro, q.decode_u16(26) / 65536.0 * TAU, t)
+		j.inclinacao = lerpf(j.inclinacao, q.decode_s16(28) / 32767.0 * 1.55, t)
+		j.altura = lerpf(j.altura, q.decode_u16(31) / 10000.0, t)
+
+
+## Assistencia de mira: so deixa a camera mais lenta quando ha um alvo visivel perto do centro.
+func _freio() -> float:
+	var de := _visao.position
+	var dir := -_visao.basis.z
+	for id: int in _bonecos:
+		var j: Jogador = jogadores[id]
+		if not j.vivo():
+			continue
+		var para: Vector3 = _bonecos[id].position + Vector3.UP * 1.1 - de
+		if para.length() < 30.0 and dir.angle_to(para) < 0.035 + 0.35 / maxf(para.length(), 1.0) \
+				and float(_raio_visao(de, para)) >= para.length() - 0.4:
+			return 0.5
+	return 1.0
+
+
+func _raio_visao(de: Vector3, para: Vector3) -> float:
+	var r := mapa.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(de, de + para, 1))
+	return para.length() if r.is_empty() else de.distance_to(r["position"])
